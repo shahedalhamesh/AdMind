@@ -2,128 +2,25 @@ import { useState } from "react";
 import type { FormEvent, ChangeEvent, CSSProperties } from "react";
 import { Icon } from "@iconify/react";
 import { useNavigate } from "react-router-dom";
-import { useGoogleLogin } from "@react-oauth/google";
+import { GoogleLogin } from "@react-oauth/google";
 import { useTheme } from "../components/ThemeContext";
-// import { saveUser } from "../services/auth";
-import { saveUser, isEmailVerified, savePendingUser } from "../services/auth";
+import { useAuth } from "../components/AuthContext";
+import { api, ApiError } from "../services/api";
+import { homeFor, type LoginResponse } from "../services/auth";
+import {
+  DARK,
+  LIGHT,
+  NAVY,
+  TERRACOTTA,
+  TURQUOISE,
+  authCss,
+  delay,
+} from "../services/authTheme";
 
+// The Google button only works when the Client ID is set in .env (VITE_GOOGLE_CLIENT_ID).
+const GOOGLE_ENABLED = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
-/* ------------------------------------------------------------------ */
-/*  Brand palette: Deep Navy + Terracotta + Electric Turquoise + White */
-/* ------------------------------------------------------------------ */
-const NAVY = "#101B32";
-const TERRACOTTA = "#A64B35";
-const TURQUOISE = "#20D5DF";
-
-const DARK = {
-  page: `radial-gradient(ellipse at 20% 10%, ${NAVY} 0%, #0A1222 70%)`,
-  ring: "rgba(255,255,255,0.07)",
-  frame: "rgba(255,255,255,0.16)",
-  frameShadow: "rgba(0,0,0,0.45)",
-  leftBg: `linear-gradient(155deg, #1B2C52 0%, ${NAVY} 50%, #0B1426 100%)`,
-  leftText: "#FFFFFF",
-  leftText2: "rgba(255,255,255,0.85)",
-  grid: "rgba(255,255,255,0.05)",
-  glow1: "rgba(199,91,65,0.6)",
-  glow2: "rgba(166,75,53,0.22)",
-  orbit: "#FFFFFF",
-  logoBg: "#FFFFFF",
-  logoIcon: NAVY,
-  pillBorder: "#D9694C",
-  pillBg: "rgba(166,75,53,0.28)",
-  live: TURQUOISE,
-  eyebrow: "#E58A70",
-  highlight: `linear-gradient(100deg,${TURQUOISE} 0%,#A6F2F6 30%,${TURQUOISE} 50%,#A6F2F6 70%,${TURQUOISE} 100%)`,
-  cardBg: "rgba(6,12,26,0.5)",
-  cardBorder: "rgba(255,255,255,0.28)",
-  flow: "rgba(255,255,255,0.7)",
-  chartIcon: "#FFFFFF",
-  rightBg: "#0B1426",
-  text: "#FFFFFF",
-  muted: "#AAB6CE",
-  field: "#16223F",
-  border: "#2E3E63",
-  placeholder: "#7F8CA8",
-  link: "#EE9A80",
-  btnBg: "#BC553B",
-  btnBorder: "#E58A70",
-  btnShadow: "rgba(188,85,59,0.45)",
-  error: "#FF8A7A",
-};
-
-const LIGHT = {
-  page: "radial-gradient(ellipse at 20% 10%, #A9B5CD 0%, #6F7E9F 75%)",
-  ring: "rgba(16,27,50,0.08)",
-  frame: "rgba(16,27,50,0.18)",
-  frameShadow: "rgba(16,27,50,0.25)",
-  leftBg: "linear-gradient(155deg, #A3AFC9 0%, #8E9CBB 55%, #7D8CAD 100%)",
-  leftText: NAVY,
-  leftText2: "rgba(16,27,50,0.92)",
-  grid: "rgba(16,27,50,0.09)",
-  glow1: "rgba(199,91,65,0.38)",
-  glow2: "rgba(199,91,65,0.14)",
-  orbit: NAVY,
-  logoBg: NAVY,
-  logoIcon: "#FFFFFF",
-  pillBorder: "#6E2A19",
-  pillBg: "rgba(166,75,53,0.16)",
-  live: "#C75B41",
-  eyebrow: "#6E2A19",
-  highlight:
-    "linear-gradient(100deg,#7A2F1D 0%,#B84A2E 30%,#7A2F1D 50%,#B84A2E 70%,#7A2F1D 100%)",
-  cardBg: "rgba(255,255,255,0.22)",
-  cardBorder: "rgba(16,27,50,0.35)",
-  flow: "rgba(16,27,50,0.5)",
-  chartIcon: NAVY,
-  rightBg: "#9CA9C4",
-  text: NAVY,
-  muted: "#25344F",
-  field: "#B4BED3",
-  border: "#6F7E9F",
-  placeholder: "#566587",
-  link: "#6E2A19",
-  btnBg: TERRACOTTA,
-  btnBorder: "#D9694C",
-  btnShadow: "rgba(166,75,53,0.4)",
-  error: "#8A1F10",
-};
-
-/* Keyframes + helpers (kept here so the page is self-contained) */
-const css = `
-@keyframes am-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@keyframes am-fade{from{opacity:0}to{opacity:1}}
-@keyframes am-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-@keyframes am-spin{to{transform:rotate(360deg)}}
-@keyframes am-spinr{to{transform:rotate(-360deg)}}
-@keyframes am-breathe{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(199,91,65,.45)}50%{transform:scale(1.05);box-shadow:0 0 0 14px rgba(199,91,65,0)}}
-@keyframes am-sheen{0%{transform:translateX(-140%) skewX(-20deg)}55%,100%{transform:translateX(420%) skewX(-20deg)}}
-@keyframes am-ping{0%,100%{box-shadow:0 0 0 0 rgba(32,213,223,.55)}70%{box-shadow:0 0 0 9px rgba(32,213,223,0)}}
-@keyframes am-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@keyframes am-flow{to{background-position:-24px 0}}
-@keyframes am-grid{from{background-position:0 0}to{background-position:56px 56px}}
-.am-rise{animation:am-rise .9s cubic-bezier(.2,.7,.2,1) both}
-.am-fade{animation:am-fade 1.6s ease both}
-.am-hl{-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:am-shimmer 7s linear infinite}
-.am-spin{transform-box:view-box;transform-origin:180px 180px;animation:am-spin 70s linear infinite}
-.am-spin2{transform-box:view-box;transform-origin:180px 180px;animation:am-spinr 48s linear infinite}
-.am-spin3{transform-box:view-box;transform-origin:180px 180px;animation:am-spin 32s linear infinite}
-.am-core{animation:am-breathe 3.6s ease-in-out infinite}
-.am-fl{animation:am-float 5s ease-in-out infinite}
-.am-fl2{animation:am-float 6.5s ease-in-out infinite;animation-delay:-2s}
-.am-fl3{animation:am-float 5.8s ease-in-out infinite;animation-delay:-3.4s}
-.am-fl4{animation:am-float 5s ease-in-out infinite;animation-delay:-1.5s}
-.am-live{animation:am-ping 2.4s ease-out infinite}
-.am-flow{background-size:24px 1px;animation:am-flow 1.6s linear infinite}
-.am-grid{background-size:56px 56px;animation:am-grid 8s linear infinite;-webkit-mask-image:radial-gradient(ellipse at 60% 70%,#000 0%,transparent 72%);mask-image:radial-gradient(ellipse at 60% 70%,#000 0%,transparent 72%)}
-.am-btn{position:relative;overflow:hidden;transition:filter .3s,transform .3s}
-.am-btn::after{content:"";position:absolute;top:0;left:0;width:30%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.4),transparent);animation:am-sheen 5.5s ease-in-out infinite}
-.am-btn:hover{filter:brightness(1.08);transform:translateY(-2px)}
-.am-input::placeholder{color:var(--am-ph)}
-.am-input:focus{border-color:#20D5DF !important;box-shadow:0 0 0 3px rgba(32,213,223,.25)}
-@media (prefers-reduced-motion: reduce){.am-rise,.am-fade,.am-hl,.am-spin,.am-spin2,.am-spin3,.am-core,.am-fl,.am-fl2,.am-fl3,.am-fl4,.am-live,.am-flow,.am-grid,.am-btn::after{animation:none !important}}
-`;
-
-const delay = (s: number): CSSProperties => ({ animationDelay: `${s}s` });
+const CORAL = "#FF7A59";
 
 export default function AdmindWorkspace() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -131,59 +28,59 @@ export default function AdmindWorkspace() {
   const [password, setPassword] = useState<string>("");
   const [rememberMe, setRememberMe] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const [loading, setLoading] = useState<boolean>(false);
 
   const navigate = useNavigate();
+  const { signIn } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const c = theme === "dark" ? DARK : LIGHT;
 
-  const loginWithGoogle = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      try {
-        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-        });
-        const info = await res.json();
-       const user = { name: info.name, email: info.email, picture: info.picture };
-if (isEmailVerified(user.email)) {
-  saveUser(user);
-  navigate("/dashboard");
-} else {
-  savePendingUser(user);
-  navigate("/verify");
-}
-      } catch (err) {
-        console.error("Failed to read Google profile", err);
-        setError("Could not read your Google profile. Please try again.");
-      }
-    },
-    onError: (err) => {
-      console.error("Google login failed", err);
-      setError("Google sign-in failed. Please try again.");
-    },
-    onNonOAuthError: (err) => {
-      console.error("Google popup problem", err);
-      setError("The Google window was blocked or closed. Allow pop-ups and try again.");
-    },
-  });
-
-  const handleGoogleClick = (): void => {
-    setError("");
-    loginWithGoogle();
+  const finish = (res: LoginResponse): void => {
+    signIn(res, rememberMe);
+    navigate(homeFor(res.user), { replace: true });
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
-    e.preventDefault();
+  // Google gives an ID token (credential). The backend checks it and only signs in existing accounts.
+  const handleGoogleSuccess = async (credential?: string): Promise<void> => {
+    if (!credential) {
+      setError("Google sign-in failed. Please try again.");
+      return;
+    }
     setError("");
+    setLoading(true);
+    try {
+      const res = await api<LoginResponse>("/login/google", {
+        method: "POST",
+        body: { credential, device_name: "web" },
+      });
+      finish(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Google sign-in failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    // Temporary until the Laravel API is ready.
-    const user = { name: email.split("@")[0], email };
-if (isEmailVerified(user.email)) {
-  saveUser(user);
-  navigate("/dashboard");
-} else {
-  savePendingUser(user);
-  navigate("/verify");
-}
+  const handleGoogleSoon = (): void => {
+    setError("Google sign-in will be available soon.");
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
+    e.preventDefault();
+    if (loading) return;
+    setError("");
+    setLoading(true);
+    try {
+      const res = await api<LoginResponse>("/login", {
+        method: "POST",
+        body: { email: email.trim(), password, device_name: "web" },
+      });
+      finish(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleEmailChange = (e: ChangeEvent<HTMLInputElement>): void => {
@@ -209,7 +106,7 @@ if (isEmailVerified(user.email)) {
       className="relative flex min-h-screen w-full flex-col overflow-hidden"
       style={{ background: c.page, ["--am-ph" as string]: c.placeholder } as CSSProperties}
     >
-      <style>{css}</style>
+      <style>{authCss}</style>
 
       {/* Decorative ring */}
       <div
@@ -253,7 +150,7 @@ if (isEmailVerified(user.email)) {
               }}
             ></div>
 
-            {/* terracotta glow (bottom-right corner) */}
+            {/* coral glow (bottom-right corner) */}
             <div
               aria-hidden="true"
               className="absolute inset-0"
@@ -268,7 +165,7 @@ if (isEmailVerified(user.email)) {
               viewBox="0 0 360 360"
               className="am-fade pointer-events-none absolute -right-28 -top-24 h-[26rem] w-[26rem] opacity-80"
             >
-              <circle cx="180" cy="180" r="70" fill="none" stroke="#C75B41" strokeOpacity="0.6" />
+              <circle cx="180" cy="180" r="70" fill="none" stroke={CORAL} strokeOpacity="0.6" />
               <circle cx="180" cy="180" r="112" fill="none" stroke={c.orbit} strokeOpacity="0.28" strokeDasharray="2 7" />
               <circle cx="180" cy="180" r="154" fill="none" stroke={c.orbit} strokeOpacity="0.18" />
               <g className="am-spin3"><circle cx="250" cy="180" r="4.5" fill={TURQUOISE} /></g>
@@ -277,7 +174,7 @@ if (isEmailVerified(user.email)) {
                 <circle cx="180" cy="292" r="3" fill={c.orbit} fillOpacity="0.7" />
               </g>
               <g className="am-spin">
-                <circle cx="334" cy="180" r="5" fill={TERRACOTTA} />
+                <circle cx="334" cy="180" r="5" fill={CORAL} />
                 <circle cx="26" cy="180" r="3" fill={c.orbit} fillOpacity="0.7" />
               </g>
             </svg>
@@ -286,8 +183,8 @@ if (isEmailVerified(user.email)) {
             <div className="am-rise relative flex items-center justify-between" style={delay(0.1)}>
               <div className="flex items-center gap-3">
                 <div
-                  className="flex h-12 w-12 items-center justify-center rounded-xl shadow-xl"
-                  style={{ background: c.logoBg, boxShadow: `0 10px 24px rgba(0,0,0,0.3), 0 0 0 3px ${TERRACOTTA}` }}
+                  className="flex h-12 w-12 items-center justify-center rounded-xl"
+                  style={{ background: c.logoBg, boxShadow: `0 0 0 1.5px ${CORAL}, 0 0 18px -4px rgba(255,122,89,0.55)` }}
                 >
                   <Icon icon="lucide:brain-circuit" className="text-2xl" style={{ color: c.logoIcon }} />
                 </div>
@@ -296,7 +193,7 @@ if (isEmailVerified(user.email)) {
 
               <span
                 className="inline-flex items-center gap-2.5 rounded-lg border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em]"
-                style={{ borderColor: c.pillBorder, background: c.pillBg }}
+                style={{ borderColor: c.pillBorder, background: c.pillBg, boxShadow: "0 0 22px -6px rgba(77,216,255,0.5)" }}
               >
                 <span className="am-live h-[7px] w-[7px] rounded-full" style={{ background: c.live }}></span>
                 Live orchestration
@@ -334,7 +231,7 @@ if (isEmailVerified(user.email)) {
             {/* Agent Constellation Visual */}
             <div
               className="am-rise relative rounded-xl border p-6"
-              style={{ ...delay(0.8), background: c.cardBg, borderColor: c.cardBorder }}
+              style={{ ...delay(0.8), background: c.cardBg, borderColor: c.cardBorder, boxShadow: "0 0 30px -10px rgba(77,216,255,0.4)" }}
             >
               <div className="mb-4 flex items-center justify-between">
                 <div>
@@ -364,7 +261,7 @@ if (isEmailVerified(user.email)) {
 
                 <div
                   className="am-core absolute left-1/2 top-1/2 flex h-[72px] w-[72px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white"
-                  style={{ borderColor: "#C75B41" }}
+                  style={{ borderColor: TURQUOISE }}
                 >
                   <Icon icon="lucide:sparkles" className="text-3xl" style={{ color: NAVY }} />
                 </div>
@@ -378,14 +275,14 @@ if (isEmailVerified(user.email)) {
 
                 <div
                   className="am-fl2 absolute right-8 top-6 flex h-11 w-11 items-center justify-center rounded-xl shadow-lg"
-                  style={{ background: "#C75B41" }}
+                  style={{ background: CORAL }}
                 >
                   <Icon icon="lucide:pen-tool" className="text-xl text-white" />
                 </div>
 
                 <div
                   className="am-fl3 absolute bottom-2 left-28 flex h-10 w-10 items-center justify-center rounded-xl border"
-                  style={{ background: "rgba(199,91,65,0.25)", borderColor: "#D9694C" }}
+                  style={{ background: "rgba(255,122,89,0.2)", borderColor: CORAL }}
                 >
                   <Icon icon="lucide:chart-bar" className="text-lg" style={{ color: c.chartIcon }} />
                 </div>
@@ -409,8 +306,8 @@ if (isEmailVerified(user.email)) {
               {/* Mobile Logo */}
               <div className="mb-10 lg:hidden">
                 <div
-                  className="flex h-12 w-12 items-center justify-center rounded-xl shadow-xl"
-                  style={{ background: c.logoBg, boxShadow: `0 0 0 3px ${TERRACOTTA}` }}
+                  className="flex h-12 w-12 items-center justify-center rounded-xl"
+                  style={{ background: c.logoBg, boxShadow: `0 0 0 1.5px ${CORAL}, 0 0 18px -4px rgba(255,122,89,0.55)` }}
                 >
                   <Icon icon="lucide:brain-circuit" className="text-2xl" style={{ color: c.logoIcon }} />
                 </div>
@@ -421,7 +318,7 @@ if (isEmailVerified(user.email)) {
                 className="am-rise flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.22em]"
                 style={delay(0.15)}
               >
-                <span className="h-[3px] w-9 rounded" style={{ background: "#C75B41" }}></span>
+                <span className="h-[3px] w-9 rounded" style={{ background: CORAL }}></span>
                 Secure agent access
               </p>
 
@@ -440,20 +337,36 @@ if (isEmailVerified(user.email)) {
               </p>
 
               {/* Google Login */}
-              <button
-                type="button"
-                onClick={handleGoogleClick}
-                className="am-rise mt-8 flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border px-4 py-3 text-sm font-bold transition duration-300 hover:-translate-y-0.5"
-                style={{ ...delay(0.45), background: c.field, borderColor: c.border, color: c.text }}
-              >
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                </svg>
-                Continue with Google
-              </button>
+              {GOOGLE_ENABLED ? (
+                <div
+                  className="am-rise mt-8 flex min-h-12 w-full justify-center"
+                  style={delay(0.45)}
+                >
+                  <GoogleLogin
+                    onSuccess={(r) => handleGoogleSuccess(r.credential)}
+                    onError={() => setError("Google sign-in failed. Please try again.")}
+                    theme={theme === "dark" ? "filled_black" : "outline"}
+                    size="large"
+                    text="continue_with"
+                    shape="rectangular"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoogleSoon}
+                  className="am-rise mt-8 flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border px-4 py-3 text-sm font-bold transition duration-300 hover:-translate-y-0.5"
+                  style={{ ...delay(0.45), background: c.field, borderColor: c.border, color: c.text }}
+                >
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                  </svg>
+                  Continue with Google
+                </button>
+              )}
 
               {error && (
                 <p role="alert" className="mt-3 text-sm" style={{ color: c.error }}>
@@ -546,7 +459,8 @@ if (isEmailVerified(user.email)) {
 
                 <button
                   type="submit"
-                  className="am-btn am-rise flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 font-bold text-white"
+                  disabled={loading}
+                  className="am-btn am-rise flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-70"
                   style={{
                     ...delay(0.95),
                     background: c.btnBg,
@@ -554,7 +468,7 @@ if (isEmailVerified(user.email)) {
                     boxShadow: `0 12px 28px ${c.btnShadow}`,
                   }}
                 >
-                  Enter workspace
+                  {loading ? "Signing in…" : "Enter workspace"}
                   <Icon icon="lucide:arrow-right" className="text-lg" />
                 </button>
               </form>
