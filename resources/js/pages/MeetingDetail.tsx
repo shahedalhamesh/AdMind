@@ -13,6 +13,11 @@ import { MEETING_STATUS_LABEL, meetingsApi } from "../services/meetings";
 import type { ActionItem } from "../services/meetings";
 import { Badge, Btn, Card, Field, Loading, Modal, Notice, Select, TextArea, TextInput, errorText } from "../components/Ui";
 
+
+const day = (v: string) => {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v.slice(0, 10) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
 export default function MeetingDetail() {
   const { p } = usePortalTheme();
   const { user } = useAuth();

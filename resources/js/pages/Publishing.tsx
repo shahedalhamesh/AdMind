@@ -8,11 +8,11 @@ import type { Paginated } from "../services/content";
 import PublishJobCard from "../components/content/PublishJobCard";
 import { Loading, Notice, RED, Select, errorText } from "../components/Ui";
 
-/* Mirrors section 5g: GET /publish-jobs (the calendar). Posting is manual: the team posts, then marks it published. */
+/* Mirrors section 5g: GET /Posting is automatic (the queue worker publishes) */
 
 type CardJob = ComponentProps<typeof PublishJobCard>["job"];
 type Job = { id: number; scheduled_at: string; status: string; content?: { client_id: number; title: string } | null };
-type Tab = "today" | "overdue" | "scheduled" | "published";
+type Tab = "today" | "overdue" | "scheduled" | "published" | "failed";
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -22,6 +22,7 @@ function paramsFor(tab: Tab, clientId: string) {
   if (tab === "today") return { ...base, status: "pending", from: today, to: today };
   if (tab === "overdue") return { ...base, status: "pending", overdue: 1 };
   if (tab === "scheduled") return { ...base, status: "pending", from: today };
+    if (tab === "failed") return { ...base, status: "failed" };
   return { ...base, status: "published" };
 }
 
@@ -56,12 +57,13 @@ export default function Publishing() {
     else days.push([day, [j]]);
   }
 
-  const tabs: [Tab, string][] = [["today", "To publish today"], ["overdue", overdueCount > 0 ? `Overdue (${overdueCount})` : "Overdue"], ["scheduled", "All scheduled"], ["published", "Published"]];
+   const tabs: [Tab, string][] = [["today", "To publish today"], ["overdue", overdueCount > 0 ? `Overdue (${overdueCount})` : "Overdue"], ["scheduled", "All scheduled"], ["published", "Published"], ["failed", "Failed"]];
   const empty: Record<Tab, string> = {
     today: "Nothing to publish today.",
     overdue: "Nothing is late. Good.",
     scheduled: "No scheduled content.",
     published: "Nothing published yet.",
+        failed: "Nothing failed.",
   };
 
   return (
@@ -69,7 +71,7 @@ export default function Publishing() {
       <p style={{ margin: 0, fontFamily: "ui-monospace, monospace", fontSize: 11, letterSpacing: ".2em", textTransform: "uppercase", color: p.eyeb }}>Publishing</p>
       <h1 style={{ margin: "10px 0 0", fontFamily: "Georgia, serif", fontSize: 38, fontWeight: 500 }}>Publishing calendar</h1>
       <p style={{ margin: "8px 0 0", fontSize: 15, color: p.muted, maxWidth: 680 }}>
-        You post on Instagram yourself, then tap <strong style={{ color: p.text }}>Mark as published</strong> here. Late items are highlighted.
+        Approved posts are published to Instagram automatically at the scheduled time. You can also tap <strong style={{ color: p.text }}>Publish now</strong> on a post. Late items are highlighted.
       </p>
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "22px 0 0" }}>

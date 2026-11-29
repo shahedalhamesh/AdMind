@@ -154,12 +154,6 @@ export default function ProfileTab({ client }: { client: Client }) {
           <Field label="Forbidden words" error={fieldError(err, "forbidden_words")} hint={canEdit ? "Words the AI must never use." : undefined}>
             <TagInput value={forbidden} onChange={setForbidden} placeholder="Type a word and press Enter" disabled={!canEdit} />
           </Field>
-          <Field label="Colors" error={fieldError(err, "colors")} hint={canEdit ? "For example #A64B35" : undefined}>
-            <TagInput value={colors} onChange={setColors} placeholder="Type a color and press Enter" disabled={!canEdit} />
-          </Field>
-          <Field label="Fonts" error={fieldError(err, "fonts")}>
-            <TagInput value={fonts} onChange={setFonts} placeholder="Type a font and press Enter" disabled={!canEdit} />
-          </Field>
 
           {err && <Notice kind="error">{errorText(err)}</Notice>}
           {save.isSuccess && save.data.ai_synced && <Notice kind="success">Saved. The AI now knows this profile.</Notice>}
