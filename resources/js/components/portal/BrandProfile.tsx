@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "../AuthContext";
 import { usePortalTheme } from "../../services/portalTheme";
 import { asStrings, clientsApi } from "../../services/clients";
 import { Btn, Field, Loading, Notice, TagInput, TextArea, TextInput, errorText, fieldError } from "../Ui";
@@ -8,11 +7,9 @@ import { Btn, Field, Loading, Notice, TagInput, TextArea, TextInput, errorText, 
 // "My brand": the client fills in and edits its own brand profile. The AI writes in this voice.
 export default function BrandProfile() {
   const { p } = usePortalTheme();
-  const { user } = useAuth();
   const qc = useQueryClient();
-  const clientId = user?.client_id ?? 0;
 
-  const query = useQuery({ queryKey: ["client-profile", clientId], queryFn: () => clientsApi.profile(clientId), enabled: clientId > 0 });
+  const query = useQuery({ queryKey: ["my-profile"], queryFn: clientsApi.myProfile });
 
   const [editing, setEditing] = useState(false);
   const [tone, setTone] = useState("");
@@ -30,17 +27,17 @@ export default function BrandProfile() {
     setAudience(pr?.target_audience ?? "");
     setStyle(pr?.content_style ?? "");
     setGuidelines(pr?.guidelines ?? "");
-    setColors(asStrings(pr?.colors as never));
-    setFonts(asStrings(pr?.fonts as never));
-    setForbidden(asStrings(pr?.forbidden_words as never));
-    setPlatforms(asStrings(pr?.platforms as never));
+    setColors(asStrings(pr?.colors));
+    setFonts(asStrings(pr?.fonts));
+    setForbidden(asStrings(pr?.forbidden_words));
+    setPlatforms(asStrings(pr?.platforms));
   };
 
   useEffect(() => { if (query.data?.profile) fill(query.data.profile); }, [query.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
     mutationFn: () =>
-      clientsApi.saveProfile(clientId, {
+      clientsApi.saveMyProfile({
         tone: tone.trim(),
         target_audience: audience.trim(),
         content_style: style.trim() || null,
@@ -52,7 +49,7 @@ export default function BrandProfile() {
       }),
     onSuccess: () => {
       setEditing(false);
-      qc.invalidateQueries({ queryKey: ["client-profile", clientId] });
+      qc.invalidateQueries({ queryKey: ["my-profile"] });
     },
   });
 
@@ -98,7 +95,8 @@ export default function BrandProfile() {
         </Field>
 
         {err && <Notice kind="error">{errorText(err)}</Notice>}
-        {save.isSuccess && <Notice kind="success">Saved. Your agency has been told.</Notice>}
+        {save.isSuccess && save.data.ai_synced && <Notice kind="success">Saved. Your agency has been told.</Notice>}
+        {save.isSuccess && !save.data.ai_synced && <Notice kind="error">Saved, but the AI service could not be reached yet. Your agency has been told.</Notice>}
 
         {!locked && (
           <div style={{ display: "flex", gap: 8 }}>

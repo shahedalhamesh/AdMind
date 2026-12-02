@@ -67,4 +67,7 @@ export const reportsApi = {
 export const goalTone = (s: GoalStatus): "good" | "warn" | "bad" | "plain" => (s === "achieved" ? "good" : s === "on_track" ? "plain" : s === "at_risk" ? "warn" : "bad");
 export const GOAL_LABEL: Record<GoalStatus, string> = { on_track: "On track", at_risk: "At risk", achieved: "Achieved", missed: "Missed" };
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export const num = (v: number | string) => Number(v).toLocaleString();
+export const num = (v?: number | string | null) => {
+  const n = Number(v);
+  return v === undefined || v === null || v === "" || Number.isNaN(n) ? "—" : n.toLocaleString();
+};

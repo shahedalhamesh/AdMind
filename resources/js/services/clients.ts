@@ -88,6 +88,10 @@ export const clientsApi = {
   saveProfile: (id: number, body: ProfileInput) => api<ProfileSaved>(`/clients/${id}/profile`, { method: "PUT", body }),
   // Takes a few seconds (the language model reads the text). Nothing is saved by this call.
   extract: (text: string) => api<ProfileProposal>("/clients/extract-profile", { method: "POST", body: { text } }),
+  // The client's own brand profile (client logins only)
+  myProfile: () => api<{ client: { id: number; name: string }; profile: BrandProfile | null }>("/my-profile"),
+  saveMyProfile: (body: ProfileInput) => api<ProfileSaved>("/my-profile", { method: "PUT", body }),
+  extractMine: (text: string) => api<ProfileProposal>("/my-profile/extract", { method: "POST", body: { text } }),
 
   documents: (id: number) => api<ClientDocument[]>(`/clients/${id}/documents`),
   addText: (id: number, body: { title?: string; text: string }) =>
