@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent, ChangeEvent, CSSProperties } from "react";
 import { Icon } from "@iconify/react";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { useTheme } from "../components/ThemeContext";
 import { useAuth } from "../components/AuthContext";
+import { useI18n } from "../services/i18n";
 import { api, ApiError } from "../services/api";
 import { homeFor, type LoginResponse } from "../services/auth";
 import {
   DARK,
   LIGHT,
-  NAVY,
   TERRACOTTA,
   TURQUOISE,
   authCss,
@@ -29,10 +29,24 @@ export default function AdmindWorkspace() {
   const [rememberMe, setRememberMe] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+    const videoRef = useRef<HTMLVideoElement>(null);
+  const [soundOn, setSoundOn] = useState<boolean>(false);
+
+  const toggleSound = (): void => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = soundOn;
+    setSoundOn(!soundOn);
+    if (!soundOn) {
+      v.currentTime = 0;
+      void v.play();
+    }
+  };
 
   const navigate = useNavigate();
   const { signIn } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { lang, setLang } = useI18n();
   const c = theme === "dark" ? DARK : LIGHT;
 
   const finish = (res: LoginResponse): void => {
@@ -115,17 +129,29 @@ export default function AdmindWorkspace() {
         style={{ borderColor: c.ring }}
       ></div>
 
-      {/* Theme Toggle Button */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        aria-label="Toggle color theme"
-        title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        className="am-fade absolute right-6 top-6 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border transition duration-300 hover:scale-110"
-        style={{ borderColor: c.border, background: c.rightBg, color: c.text }}
-      >
-        <Icon icon={theme === "dark" ? "lucide:sun" : "lucide:moon"} className="text-xl" />
-      </button>
+      {/* Language and theme buttons */}
+      <div className="am-fade absolute right-6 top-6 z-30 flex items-center gap-2">
+        <button
+          type="button"
+          data-no-i18n
+          onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+          aria-label="Change language"
+          className="flex h-11 cursor-pointer items-center justify-center rounded-xl border px-4 text-sm font-bold transition duration-300 hover:scale-105"
+          style={{ borderColor: c.border, background: c.rightBg, color: c.text }}
+        >
+          {lang === "ar" ? "English" : "عربي"}
+        </button>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle color theme"
+          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border transition duration-300 hover:scale-110"
+          style={{ borderColor: c.border, background: c.rightBg, color: c.text }}
+        >
+          <Icon icon={theme === "dark" ? "lucide:sun" : "lucide:moon"} className="text-xl" />
+        </button>
+      </div>
 
       <main className="relative z-10 flex flex-1 items-center justify-center p-5 lg:p-10">
         <div
@@ -136,7 +162,7 @@ export default function AdmindWorkspace() {
             background: c.rightBg,
           }}
         >
-          {/* Left Column - Brand Presentation */}
+          {/* Left Column - Brand video */}
           <section
             className="relative hidden min-h-[680px] overflow-hidden p-12 lg:flex lg:flex-col"
             style={{ background: c.leftBg, color: c.leftText }}
@@ -200,99 +226,44 @@ export default function AdmindWorkspace() {
               </span>
             </div>
 
-            {/* Headline */}
-            <div className="relative my-auto max-w-xl">
+            {/* Video */}
+            <div className="relative my-auto w-full">
               <p
-                className="am-rise mb-5 font-mono text-xs uppercase tracking-[0.24em]"
+                className="am-rise mb-4 font-mono text-xs uppercase tracking-[0.24em]"
                 style={{ ...delay(0.25), color: c.eyebrow }}
               >
                 Multi-agent intelligence system
               </p>
 
-              <h1
-                className="am-rise text-balance font-heading text-5xl font-semibold leading-[1.12] tracking-tight"
-                style={delay(0.4)}
+              <div
+                               className="am-rise relative overflow-hidden rounded-2xl border"
+                style={{
+                  ...delay(0.4),
+                  borderColor: c.cardBorder,
+                  background: c.cardBg,
+                  boxShadow: "0 20px 60px -20px rgba(77,216,255,0.45)",
+                }}
               >
-                The command center for{" "}
-                <span className="am-hl" style={{ backgroundImage: c.highlight }}>
-                  intelligence in motion.
-                </span>
-              </h1>
-
-              <p
-                className="am-rise mt-6 max-w-md text-pretty text-base leading-7"
-                style={{ ...delay(0.6), color: c.leftText2 }}
-              >
-                Launch a coordinated team of specialized AI agents. Every brief,
-                decision, and result moves in one shared orbit.
-              </p>
-            </div>
-
-            {/* Agent Constellation Visual */}
-            <div
-              className="am-rise relative rounded-xl border p-6"
-              style={{ ...delay(0.8), background: c.cardBg, borderColor: c.cardBorder, boxShadow: "0 0 30px -10px rgba(77,216,255,0.4)" }}
-            >
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <p
-                    className="font-mono text-[10px] uppercase tracking-[0.18em]"
-                    style={{ color: c.leftText2 }}
-                  >
-                    Agent constellation
-                  </p>
-                  <p className="mt-1 text-sm">Thinking together, in real time</p>
-                </div>
-
-                <span className="flex items-center gap-2 text-xs font-semibold">
-                  <span className="am-live h-2.5 w-2.5 rounded-full" style={{ background: c.live }}></span>
-                  08 online
-                </span>
-              </div>
-
-              <div className="relative h-32 overflow-hidden">
-                <div
-                  aria-hidden="true"
-                  className="am-flow absolute left-14 right-14 top-1/2 h-px"
-                  style={{
-                    backgroundImage: `repeating-linear-gradient(90deg, ${c.flow} 0 6px, transparent 6px 12px)`,
-                  }}
-                ></div>
-
-                <div
-                  className="am-core absolute left-1/2 top-1/2 flex h-[72px] w-[72px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white"
-                  style={{ borderColor: TURQUOISE }}
+                           <video
+                  ref={videoRef}
+                  src="/videos/admind-intro.mp4"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="auto"
+                  className="block aspect-video w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  aria-label={soundOn ? "Mute video" : "Play with sound"}
+                  className="absolute bottom-3 right-3 flex h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-bold text-white backdrop-blur transition hover:scale-105"
+                  style={{ borderColor: "rgba(255,255,255,0.35)", background: "rgba(0,0,0,0.55)" }}
                 >
-                  <Icon icon="lucide:sparkles" className="text-3xl" style={{ color: NAVY }} />
-                </div>
-
-                <div
-                  className="am-fl absolute left-6 top-4 flex h-11 w-11 items-center justify-center rounded-xl shadow-lg"
-                  style={{ background: TURQUOISE }}
-                >
-                  <Icon icon="lucide:search" className="text-xl" style={{ color: NAVY }} />
-                </div>
-
-                <div
-                  className="am-fl2 absolute right-8 top-6 flex h-11 w-11 items-center justify-center rounded-xl shadow-lg"
-                  style={{ background: CORAL }}
-                >
-                  <Icon icon="lucide:pen-tool" className="text-xl text-white" />
-                </div>
-
-                <div
-                  className="am-fl3 absolute bottom-2 left-28 flex h-10 w-10 items-center justify-center rounded-xl border"
-                  style={{ background: "rgba(255,122,89,0.2)", borderColor: CORAL }}
-                >
-                  <Icon icon="lucide:chart-bar" className="text-lg" style={{ color: c.chartIcon }} />
-                </div>
-
-                <div
-                  className="am-fl4 absolute bottom-3 right-28 flex h-10 w-10 items-center justify-center rounded-xl"
-                  style={{ background: TERRACOTTA }}
-                >
-                  <Icon icon="lucide:code-2" className="text-lg text-white" />
-                </div>
+                  <Icon icon={soundOn ? "lucide:volume-2" : "lucide:volume-x"} className="text-lg" />
+                  {soundOn ? "Sound on" : "Tap for sound"}
+                </button>
               </div>
             </div>
           </section>
@@ -349,6 +320,7 @@ export default function AdmindWorkspace() {
                     size="large"
                     text="continue_with"
                     shape="rectangular"
+                   
                   />
                 </div>
               ) : (
