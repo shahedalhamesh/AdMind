@@ -23,6 +23,7 @@ class User extends Authenticatable
 
     protected $casts = [
         'last_login_at' => 'datetime',
+        'removed_at' => 'datetime',
     ];
 
     /** Hash the password automatically (already hashed values are kept as they are). */
