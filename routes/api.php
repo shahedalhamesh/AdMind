@@ -162,6 +162,7 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create');
     Route::get('/users/{id}', [UserController::class, 'show'])->whereNumber('id')->middleware('permission:users.view');
     Route::put('/users/{id}', [UserController::class, 'update'])->whereNumber('id')->middleware('permission:users.update');
+    Route::delete('/users/{id}', [UserController::class, 'destroy'])->whereNumber('id')->middleware('permission:users.update');
     Route::get('/roles', [UserController::class, 'roles'])->middleware('permission:users.view');
     Route::post('/me/password', [UserController::class, 'changePassword']);
 
