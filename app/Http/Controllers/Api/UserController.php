@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -12,17 +13,23 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Staff and client logins of one company. Users are never deleted (they own conversations and
- * approvals): set status to "disabled" instead, which also signs them out.
+ * Staff and client logins of one company. A user row is never erased (the person owns conversations,
+ * content, tasks and approvals). Two ways to stop someone:
+ *  - status "disabled": they cannot sign in, but stay in the team list;
+ *  - DELETE (remove): they leave the team list too (removed_at is set), and the history keeps their name.
  */
 class UserController extends Controller
 {
-    /** Filters: role_id, status, client_id, q (name or email). */
+    /** Filters: role_id, status, client_id, q (name or email). Removed people are hidden unless include_removed=1. */
     public function index(Request $request): JsonResponse
     {
         $query = User::where('company_id', $this->companyId($request))
             ->with(['role:id,name', 'client:id,name'])
             ->orderBy('name');
+
+        if (! $request->boolean('include_removed')) {
+            $query->whereNull('removed_at');
+        }
 
         foreach (['role_id', 'status', 'client_id'] as $filter) {
             if ($request->filled($filter)) {
@@ -105,14 +112,16 @@ class UserController extends Controller
             && ($newStatus !== 'active' || $newRoleId !== (int) $user->role_id);
         if ($losesOwner) {
             $otherOwners = User::where('company_id', $companyId)->where('status', 'active')
-                ->where('id', '!=', $user->id)
+                ->where('id', '!=', $user->id)->whereNull('removed_at')
                 ->whereHas('role', fn ($q) => $q->where('name', 'Owner'))->count();
             abort_if($otherOwners === 0, 422, 'The company needs at least one active Owner.');
         }
 
         $user->forceFill(array_merge(
             collect($data)->only(['name', 'email', 'password'])->all(),
-            ['role_id' => $newRoleId, 'client_id' => $newClientId, 'status' => $newStatus]
+            ['role_id' => $newRoleId, 'client_id' => $newClientId, 'status' => $newStatus],
+            // making a removed person active again brings them back to the team list
+            $newStatus === 'active' && $user->removed_at ? ['removed_at' => null] : []
         ))->save();
 
         // Disabled or password reset: all existing tokens stop working
@@ -121,6 +130,36 @@ class UserController extends Controller
         }
 
         return response()->json($user->fresh(['role:id,name', 'client:id,name']));
+    }
+
+    /**
+     * Remove a person from the team list. Their content, tasks, approvals and notifications stay (they keep their name).
+     * They are signed out and cannot sign in again, and the clients they were responsible for lose their
+     * responsible employee (the response says how many). You cannot remove yourself or the last active Owner.
+     * Bring them back with PUT {"status": "active"}.
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $companyId = $this->companyId($request);
+        $user = $this->find($request, $id);
+
+        abort_if($user->id === $request->user()->id, 422, 'You cannot remove yourself.');
+        abort_if($user->removed_at !== null, 422, 'This person is already removed.');
+
+        if ($user->role?->name === 'Owner' && $user->status === 'active') {
+            $otherOwners = User::where('company_id', $companyId)->where('status', 'active')
+                ->whereNull('removed_at')->where('id', '!=', $user->id)
+                ->whereHas('role', fn ($q) => $q->where('name', 'Owner'))->count();
+            abort_if($otherOwners === 0, 422, 'The company needs at least one active Owner.');
+        }
+
+        $unassigned = Client::withoutGlobalScopes()->where('company_id', $companyId)
+            ->where('responsible_user_id', $user->id)->update(['responsible_user_id' => null]);
+
+        $user->forceFill(['status' => 'disabled', 'removed_at' => now()])->save();
+        $user->tokens()->delete();
+
+        return response()->json(['message' => 'Removed from the team.', 'clients_unassigned' => $unassigned]);
     }
 
     /** The roles of the company (for the role dropdown), with their permissions. */
