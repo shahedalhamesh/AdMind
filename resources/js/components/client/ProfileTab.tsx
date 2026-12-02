@@ -7,6 +7,7 @@ import type { Client, ProfileProposal } from "../../services/clients";
 import { Btn, Card, Field, Loading, Notice, TagInput, TextArea, TextInput, errorText, fieldError } from "../Ui";
 
 // Brand profile: PUT /clients/{id}/profile needs `tone` and `target_audience`; the rest is optional.
+// The fields are read-only until the person presses Edit (a new client with no profile starts in edit mode).
 export default function ProfileTab({ client }: { client: Client }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -14,6 +15,7 @@ export default function ProfileTab({ client }: { client: Client }) {
 
   const query = useQuery({ queryKey: ["client-profile", client.id], queryFn: () => clientsApi.profile(client.id) });
 
+  const [editing, setEditing] = useState(false);
   const [tone, setTone] = useState("");
   const [audience, setAudience] = useState("");
   const [style, setStyle] = useState("");
@@ -46,6 +48,7 @@ export default function ProfileTab({ client }: { client: Client }) {
     onSuccess: (res) => {
       const pr = res.proposed;
       setProposal(pr);
+      setEditing(true); // the suggested values must be editable so they can be reviewed and saved
       if (pr.tone) setTone(pr.tone);
       if (pr.target_audience) setAudience(pr.target_audience);
       if (pr.platforms.length) setPlatforms(pr.platforms);
@@ -77,15 +80,34 @@ export default function ProfileTab({ client }: { client: Client }) {
       }),
     onSuccess: () => {
       setProposal(null);
+      setEditing(false);
       qc.invalidateQueries({ queryKey: ["client-profile", client.id] });
     },
   });
+
+  // Cancel: go back to the saved values
+  const cancel = () => {
+    const pr = query.data?.profile;
+    setTone(pr?.tone ?? "");
+    setAudience(pr?.target_audience ?? "");
+    setStyle(pr?.content_style ?? "");
+    setGuidelines(pr?.guidelines ?? "");
+    setColors(asStrings(pr?.colors));
+    setFonts(asStrings(pr?.fonts));
+    setForbidden(asStrings(pr?.forbidden_words));
+    setPlatforms(asStrings(pr?.platforms));
+    setProposal(null);
+    save.reset();
+    setEditing(false);
+  };
 
   if (query.isLoading) return <Loading />;
   if (query.isError) return <Notice kind="error">{errorText(query.error)}</Notice>;
 
   const hasProfile = !!query.data?.profile;
   const err = save.error;
+  // read-only until Edit is pressed (a client with no profile yet can fill it straight away)
+  const locked = !canEdit || (hasProfile && !editing);
 
   return (
     <div style={{ display: "grid", gap: 18 }}>
@@ -132,33 +154,32 @@ export default function ProfileTab({ client }: { client: Client }) {
       )}
 
       <Card>
+        {canEdit && hasProfile && !editing && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
+            <Btn small onClick={() => setEditing(true)}>Edit</Btn>
+          </div>
+        )}
         <form
           onSubmit={(e) => { e.preventDefault(); save.mutate(); }}
           style={{ display: "grid", gap: 14 }}
         >
           <Field label="Tone *" error={fieldError(err, "tone")}>
-            <TextInput value={tone} onChange={(e) => setTone(e.target.value)} maxLength={255} disabled={!canEdit} required />
+            <TextInput value={tone} onChange={(e) => setTone(e.target.value)} maxLength={255} disabled={locked} required />
           </Field>
           <Field label="Target audience *" error={fieldError(err, "target_audience")}>
-            <TextArea value={audience} onChange={(e) => setAudience(e.target.value)} disabled={!canEdit} required />
+            <TextArea value={audience} onChange={(e) => setAudience(e.target.value)} disabled={locked} required />
           </Field>
           <Field label="Content style" error={fieldError(err, "content_style")}>
-            <TextArea value={style} onChange={(e) => setStyle(e.target.value)} disabled={!canEdit} />
+            <TextArea value={style} onChange={(e) => setStyle(e.target.value)} disabled={locked} />
           </Field>
           <Field label="Guidelines" error={fieldError(err, "guidelines")}>
-            <TextArea value={guidelines} onChange={(e) => setGuidelines(e.target.value)} disabled={!canEdit} />
+            <TextArea value={guidelines} onChange={(e) => setGuidelines(e.target.value)} disabled={locked} />
           </Field>
-          <Field label="Platforms" error={fieldError(err, "platforms")} hint={canEdit ? "Press Enter after each one." : undefined}>
-            <TagInput value={platforms} onChange={setPlatforms} placeholder="For example: instagram" disabled={!canEdit} />
+          <Field label="Platforms" error={fieldError(err, "platforms")} hint={!locked ? "Press Enter after each one." : undefined}>
+            <TagInput value={platforms} onChange={setPlatforms} placeholder="For example: instagram" disabled={locked} />
           </Field>
-          <Field label="Forbidden words" error={fieldError(err, "forbidden_words")} hint={canEdit ? "Words the AI must never use." : undefined}>
-            <TagInput value={forbidden} onChange={setForbidden} placeholder="Type a word and press Enter" disabled={!canEdit} />
-          </Field>
-          <Field label="Colors" error={fieldError(err, "colors")} hint={canEdit ? "For example #A64B35" : undefined}>
-            <TagInput value={colors} onChange={setColors} placeholder="Type a color and press Enter" disabled={!canEdit} />
-          </Field>
-          <Field label="Fonts" error={fieldError(err, "fonts")}>
-            <TagInput value={fonts} onChange={setFonts} placeholder="Type a font and press Enter" disabled={!canEdit} />
+          <Field label="Forbidden words" error={fieldError(err, "forbidden_words")} hint={!locked ? "Words the AI must never use." : undefined}>
+            <TagInput value={forbidden} onChange={setForbidden} placeholder="Type a word and press Enter" disabled={locked} />
           </Field>
 
           {err && <Notice kind="error">{errorText(err)}</Notice>}
@@ -169,11 +190,12 @@ export default function ProfileTab({ client }: { client: Client }) {
             </Notice>
           )}
 
-          {canEdit && (
-            <div>
+          {!locked && (
+            <div style={{ display: "flex", gap: 8 }}>
               <Btn variant="primary" type="submit" disabled={save.isPending || !tone.trim() || !audience.trim()}>
                 {save.isPending ? "Saving…" : "Save profile"}
               </Btn>
+              {hasProfile && <Btn onClick={cancel} disabled={save.isPending}>Cancel</Btn>}
             </div>
           )}
         </form>

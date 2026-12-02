@@ -17,11 +17,11 @@ import { MediaWarnings, VoiceSelect, mediaErrorText, mediaHint, withVoice } from
 import type { Voice } from "./mediaHelpers";
 import { Badge, Btn, Field, Notice, Select, TextArea, TextInput, errorText, fieldError } from "../Ui";
 
-type Mode = "text" | "image" | "reel";
+type Mode = "text" | "image" | "reel" | "story";
 type Msg =
   | { id: number; role: "user"; text: string }
   | { id: number; role: "agent"; text: string; runId: number; note: boolean; failed: boolean; corrected: boolean }
-  | { id: number; role: "media"; mediaId: number };
+  | { id: number; role: "media"; mediaId: number; story: boolean };
 
 let nextId = 1;
 
@@ -31,7 +31,7 @@ const STEP_LABEL: Record<string, string> = {
 };
 const stepLabel = (s?: string) => (s ? STEP_LABEL[s] ?? s.replace(/_/g, " ") + "…" : "Starting…");
 
-// One place to talk to the AI: it writes text, or makes an image or a reel.
+// One place to talk to the AI: it writes text, or makes an image, a reel or a story (an image at 9:16).
 export default function AiStudio({ clients, onClose }: { clients: { id: number; name: string }[]; onClose: () => void }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
@@ -58,17 +58,18 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
     },
   });
 
+  // A story is made like an image (kind "image"); the mode is remembered so the post can be created as a story.
   const generate = useMutation({
-    mutationFn: (request: string) =>
+    mutationFn: (v: { request: string; mode: Mode }) =>
       mediaApi.generate({
         client_id: Number(clientId),
-        kind: mode === "reel" ? "reel" : "image",
-        request: mode === "reel" ? withVoice(request, voice) : request,
+        kind: v.mode === "reel" ? "reel" : "image",
+        request: v.mode === "reel" ? withVoice(v.request, voice) : v.request,
         aspect_ratio: ratio,
-        ...(mode === "reel" ? { language } : {}),
+        ...(v.mode === "reel" ? { language } : {}),
       }),
-    onSuccess: (media) => {
-      setMessages((m) => [...m, { id: nextId++, role: "media", mediaId: media.id }]);
+    onSuccess: (media, v) => {
+      setMessages((m) => [...m, { id: nextId++, role: "media", mediaId: media.id, story: v.mode === "story" }]);
       qc.invalidateQueries({ queryKey: ["media"] });
     },
   });
@@ -108,12 +109,12 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
     setMessages((m) => [...m, { id: nextId++, role: "user", text }]);
     setInput("");
     if (mode === "text") send.mutate(text);
-    else generate.mutate(text);
+    else generate.mutate({ request: text, mode });
   };
 
   const chooseMode = (m: Mode) => {
     setMode(m);
-    setRatio(m === "reel" ? "9:16" : "1:1");
+    setRatio(m === "reel" || m === "story" ? "9:16" : "1:1");
     send.reset();
     generate.reset();
   };
@@ -125,6 +126,7 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
     : policy.off ? "The AI is turned off for this client"
     : mode === "text" ? "Write your request…"
     : mode === "image" ? "Describe the image you want…"
+    : mode === "story" ? "Describe the story image you want…"
     : "Describe the reel you want. Pick a voice below if you want a voiceover.";
 
   const modeBtn = (m: Mode, label: string) => (
@@ -186,12 +188,12 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
       <div style={{ display: "grid", gap: 14, minHeight: 160, padding: 16, borderRadius: 14, border: `1px solid ${p.border}` }}>
         {messages.length === 0 && !busy && (
           <p style={{ margin: 0, fontSize: 14, color: p.muted, lineHeight: 1.6 }}>
-            {clientId ? "Choose Text, Image or Reel, then write what you need." : "Choose a client first."}
+            {clientId ? "Choose Text, Image, Reel or Story, then write what you need." : "Choose a client first."}
           </p>
         )}
 
         {messages.map((m) => {
-          if (m.role === "media") return <MediaCard key={m.id} id={m.mediaId} clientId={Number(clientId)} />;
+          if (m.role === "media") return <MediaCard key={m.id} id={m.mediaId} clientId={Number(clientId)} story={m.story} />;
           return (
             <div key={m.id} style={{ display: "grid", gap: 8, justifyItems: m.role === "user" ? "end" : "start" }}>
               <div dir="auto" style={{
@@ -233,6 +235,7 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
           {modeBtn("text", "Text")}
           {canMedia && modeBtn("image", "Image")}
           {canMedia && modeBtn("reel", "Reel")}
+          {canMedia && modeBtn("story", "Story")}
         </div>
         <TextArea
           value={input}
@@ -246,6 +249,11 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
         {mode === "reel" && (
           <span style={{ fontSize: 12, color: p.muted, lineHeight: 1.5 }}>
             A reel takes 2 to 12 minutes. You can leave this page. The AI builds one file at a time. There is no background music for now.
+          </span>
+        )}
+        {mode === "story" && (
+          <span style={{ fontSize: 12, color: p.muted, lineHeight: 1.5 }}>
+            A story is one image at 9:16. The AI does not add text on top of the image, so describe anything you want inside the picture.
           </span>
         )}
         <div>
@@ -264,8 +272,8 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
   );
 }
 
-// A card for one image or reel: shows the progress, then the file.
-function MediaCard({ id, clientId }: { id: number; clientId: number }) {
+// A card for one image, story or reel: shows the progress, then the file.
+function MediaCard({ id, clientId, story }: { id: number; clientId: number; story: boolean }) {
   const { p } = usePortalTheme();
   const q = useQuery({
     queryKey: ["media-item", id],
@@ -283,7 +291,7 @@ function MediaCard({ id, clientId }: { id: number; clientId: number }) {
       <div style={{ ...box, color: p.muted, fontSize: 14, borderColor: p.aiBorder }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <AiOrb size={22} />
-          <span><strong style={{ color: p.text }}>{m.type === "video" ? "Reel" : "Image"}</strong> · {stepLabel(m.metadata?.step)}</span>
+          <span><strong style={{ color: p.text }}>{m.type === "video" ? "Reel" : story ? "Story" : "Image"}</strong> · {stepLabel(m.metadata?.step)}</span>
         </span>
         <span style={{ fontSize: 12 }}>You can leave this page. You will get a notification when it is ready.</span>
       </div>
@@ -299,20 +307,20 @@ function MediaCard({ id, clientId }: { id: number; clientId: number }) {
       <span style={{ fontSize: 12, color: p.muted }}>
         Saved in the <Link to="/media" style={{ fontWeight: 600 }}>Media library</Link>.
       </span>
-      <PostFromMedia mediaId={m.id} clientId={clientId} />
+      <PostFromMedia mediaId={m.id} clientId={clientId} story={story} />
       <AddToDraft mediaId={m.id} clientId={clientId} />
     </div>
   );
 }
 
-// "Create a post with this file": the backend makes a draft post from the media.
-function PostFromMedia({ mediaId, clientId }: { mediaId: number; clientId: number }) {
+// "Create a post with this file": the backend makes a draft post from the media. A story is sent as type "story" on Instagram.
+function PostFromMedia({ mediaId, clientId, story }: { mediaId: number; clientId: number; story: boolean }) {
   const qc = useQueryClient();
   const make = useMutation({
     mutationFn: () =>
       api<{ id?: number; content?: { id: number } }>("/content", {
         method: "POST",
-        body: { client_id: clientId, media_id: mediaId },
+        body: { client_id: clientId, media_id: mediaId, ...(story ? { type: "story", platform: "instagram" } : {}) },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["content-list"] }),
   });
@@ -321,8 +329,8 @@ function PostFromMedia({ mediaId, clientId }: { mediaId: number; clientId: numbe
   if (make.isSuccess) {
     return (
       <Notice kind="success">
-        Post created as a draft.{" "}
-        {newId ? <Link to={`/content/${newId}`} style={{ fontWeight: 600 }}>Open the post</Link> : <Link to="/content" style={{ fontWeight: 600 }}>See it in Content</Link>}
+        {story ? "Story created as a draft." : "Post created as a draft."}{" "}
+        {newId ? <Link to={`/content/${newId}`} style={{ fontWeight: 600 }}>Open it</Link> : <Link to="/content" style={{ fontWeight: 600 }}>See it in Content</Link>}
       </Notice>
     );
   }
@@ -331,7 +339,7 @@ function PostFromMedia({ mediaId, clientId }: { mediaId: number; clientId: numbe
       {make.isError && <Notice kind="error">{errorText(make.error)}</Notice>}
       <div>
         <Btn small variant="primary" onClick={() => make.mutate()} disabled={make.isPending}>
-          {make.isPending ? "Creating…" : "Create a post with this file"}
+          {make.isPending ? "Creating…" : story ? "Create a story with this file" : "Create a post with this file"}
         </Btn>
       </div>
     </div>
