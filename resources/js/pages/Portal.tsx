@@ -13,6 +13,8 @@ import ClientRequests from "../components/portal/ClientRequests";
 import FeedbackForm from "../components/portal/FeedbackForm";
 import { Badge, Btn, Loading, Modal, Notice, errorText } from "../components/Ui";
 
+import BrandProfile from "../components/portal/BrandProfile";
+
 const DECIDED: Record<string, string> = { approved: "You approved", rejected: "You rejected", changes_requested: "You asked for changes" };
 
 // The simple screen of a client's own login (and of the platform admin): its own header, no agency menu.
@@ -36,8 +38,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-type Tab = "review" | "done" | "reports" | "requests" | "feedback";
+type Tab = "review" | "done" | "reports" | "requests" | "feedback" | "brand";
 
 export default function Portal() {
   const { p } = usePortalTheme();
@@ -79,6 +80,7 @@ export default function Portal() {
     tabs.push(["requests", "My requests"]);
     tabs.push(["feedback", "Feedback"]);
   }
+    tabs.push(["brand", "My brand"]);
 
   return (
     <PortalShell>
@@ -127,6 +129,7 @@ export default function Portal() {
 
       {tab === "requests" && <ClientRequests />}
       {tab === "feedback" && <FeedbackForm />}
+            {tab === "brand" && <BrandProfile />}
 
       {openReport !== null && <SharedReport id={openReport} onClose={() => setOpenReport(null)} />}
     </PortalShell>
