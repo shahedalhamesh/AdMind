@@ -110,6 +110,7 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
 
         Route::get('/profile', [ClientProfileController::class, 'show'])->middleware('permission:clients.view');
         Route::put('/profile', [ClientProfileController::class, 'update'])->middleware('permission:clients.update');
+        Route::delete('/profile', [ClientProfileController::class, 'destroy'])->middleware('permission:clients.update');
 
         Route::get('/documents', [ClientDocumentController::class, 'index'])->middleware('permission:clients.view');
         Route::post('/documents', [ClientDocumentController::class, 'store'])->middleware('permission:clients.update');
@@ -126,6 +127,11 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
         Route::delete('/social-accounts/{accountId}', [SocialAccountController::class, 'destroy'])
             ->whereNumber('accountId')->middleware('permission:clients.update');
     });
+
+    // The client's own brand profile (a client login only: the controller checks it, staff get 403)
+    Route::get('/my-profile', [ClientProfileController::class, 'mine']);
+    Route::put('/my-profile', [ClientProfileController::class, 'updateMine']);
+    Route::post('/my-profile/extract', [ClientProfileController::class, 'extractMine'])->middleware('throttle:20,1');
 
     // Tasks
     Route::get('/tasks', [TaskController::class, 'index'])->middleware('permission:tasks.view');

@@ -18,8 +18,8 @@ use Illuminate\Database\Seeder;
  *    (Demo Client is always client 1: the AI policy and the Instagram account are set on it),
  *  - the AI policies (company default: assisted; Demo Client: autonomous with auto-publish) and the Instagram
  *    account of Demo Client (no real token here: the token stays in the .env, never in Git),
- *  - "Bright Media": a second agency with its own owner and client, to show that agencies never see each other's data,
- *  - 4 more agencies with a few users and clients each, so the platform admin's table of companies shows different plans and statuses.
+ *  - "Pix" (Mocha, ياسمين) and "Media" (Pizza, My Bag): two agencies for the presentation (they also show that agencies never see each other's data), each with an owner, a manager, employees
+ *    (Pix: one employee for both clients; Media: one employee per client) and a client login per client,
  */
 class DemoSeeder extends Seeder
 {
@@ -121,44 +121,24 @@ class DemoSeeder extends Seeder
             'status' => 'connected',
         ]);
 
-        // ---------- Bright Media: a second agency (for the isolation demo) ----------
-        $bright = Company::forceCreate([
-            'name' => 'Bright Media', 'plan' => 'agency', 'plan_id' => $agencyPlan->id,
-            'subscription_status' => 'active', 'features' => [],
-            'business_goals' => 'Performance marketing for e-commerce brands.',
-            'company_identity' => 'A data-driven agency. Direct and professional tone.',
-        ]);
-        $brightRoles = $this->roles($bright);
-        Client::forceCreate([
-            'company_id' => $bright->id, 'name' => 'Nova Fitness Store', 'industry' => 'E-commerce',
-            'contact_name' => 'Sam Ortiz', 'contact_email' => 'sam@novafitness.example.test', 'contact_phone' => '+000 000 0101',
-            'goals' => 'Lower the cost of acquiring a customer.', 'agreed_services' => ['content', 'campaigns'], 'status' => 'active',
-        ]);
-        User::forceCreate([
-            'company_id' => $bright->id, 'role_id' => $brightRoles['Owner']->id, 'client_id' => null,
-            'name' => 'Bright Owner', 'email' => 'owner@brightmedia.test', 'password' => 'password', 'status' => 'active',
-        ]);
-
-        // ---------- more agencies, so the platform admin's table is not empty ----------
-        // [name, plan name, plan, status, ends at, owner email, extra staff [role, name, email], clients [name, industry, contact, status]]
-        $others = [
-            ['Pixel & Co', 'pro', $pro, 'trial', now()->addDays(10), 'owner@pixelco.test',
-                [['Employee', 'Pixel Designer', 'designer@pixelco.test']],
-                [['Aroma Coffee Roasters', 'Cafe', 'Nadia Fares', 'active'], ['Vista Optics', 'Retail', 'Hadi Mansour', 'active']]],
-            ['Lumen Creative', 'pro', $pro, 'active', null, 'owner@lumen.test',
-                [['Manager', 'Lumen Manager', 'manager@lumen.test'], ['Employee', 'Lumen Writer', 'writer@lumen.test']],
-                [['Cedar Home Furniture', 'Furniture', 'Tariq Awad', 'active'], ['Pulse Fitness Club', 'Fitness', 'Salma Idris', 'active'], ['Noor Bakery', 'Food', 'Yara Mustafa', 'paused']]],
-            ['Orbit Digital', 'free', $free, 'suspended', null, 'owner@orbit.test',
-                [],
-                [['Zest Juice Bar', 'Food and drink', 'Ali Barakat', 'active']]],
-            ['Sand Marketing', 'free', $free, 'cancelled', now()->subDays(20), 'owner@sandmarketing.test',
-                [['Employee', 'Sand Employee', 'staff@sandmarketing.test']],
-                [['Oasis Spa', 'Wellness', 'Lama Rizk', 'churned'], ['Dune Auto Care', 'Automotive', 'Faris Nabil', 'churned']]],
+        // ---------- two more agencies for the presentation: Pix and Media ----------
+        // [name, owner email, manager [name, email], employees [[name, email], ...],
+        //  clients [name, industry, contact, goals, client login name, client login email, index of the responsible employee]]
+        // Pix: one employee looks after both clients. Media: each client has its own employee.
+        $agencies = [
+            ['Pix', 'owner@pix.test', ['Pix Manager', 'manager@pix.test'], [['Pix Employee', 'employee@pix.test']], [
+                ['Mocha', 'Cafe', 'Rima Haddad', 'Bring more customers to the cafe and grow the Instagram page.', 'Mocha User', 'mocha@pix.test', 0],
+                ['ياسمين', 'Scented candles shop', 'Yasmin Khalil', 'Sell more scented candles online and for gifts.', 'Yasmin User', 'yasmin@pix.test', 0],
+            ]],
+            ['Media', 'owner@media.test', ['Media Manager', 'manager@media.test'], [['Pizza Employee', 'pizza.employee@media.test'], ['My Bag Employee', 'mybag.employee@media.test']], [
+                ['Pizza', 'Restaurant (pizza)', 'Marco Rossi', 'Fill the tables on weekdays and grow delivery orders.', 'Pizza User', 'pizza@media.test', 0],
+                ['My Bag', 'Fashion (handbag boutique)', 'Lina Saad', 'Launch the new handbag collection and grow online sales.', 'My Bag User', 'mybag@media.test', 1],
+            ]],
         ];
-        foreach ($others as [$name, $planName, $plan, $status, $ends, $ownerEmail, $staff, $theirClients]) {
+        foreach ($agencies as [$name, $ownerEmail, $manager, $employees, $theirClients]) {
             $company = Company::forceCreate([
-                'name' => $name, 'plan' => $planName, 'plan_id' => $plan->id,
-                'subscription_status' => $status, 'subscription_ends_at' => $ends, 'features' => [],
+                'name' => $name, 'plan' => 'pro', 'plan_id' => $pro->id,
+                'subscription_status' => 'active', 'features' => [],
             ]);
             $companyRoles = $this->roles($company);
 
@@ -166,19 +146,37 @@ class DemoSeeder extends Seeder
                 'company_id' => $company->id, 'role_id' => $companyRoles['Owner']->id, 'client_id' => null,
                 'name' => $name.' Owner', 'email' => $ownerEmail, 'password' => 'password', 'status' => 'active',
             ]);
-            foreach ($staff as [$role, $staffName, $staffEmail]) {
-                User::forceCreate([
-                    'company_id' => $company->id, 'role_id' => $companyRoles[$role]->id, 'client_id' => null,
-                    'name' => $staffName, 'email' => $staffEmail, 'password' => 'password', 'status' => 'active',
+            User::forceCreate([
+                'company_id' => $company->id, 'role_id' => $companyRoles['Manager']->id, 'client_id' => null,
+                'name' => $manager[0], 'email' => $manager[1], 'password' => 'password', 'status' => 'active',
+            ]);
+            $staffEmployees = [];
+            foreach ($employees as [$employeeName, $employeeEmail]) {
+                $staffEmployees[] = User::forceCreate([
+                    'company_id' => $company->id, 'role_id' => $companyRoles['Employee']->id, 'client_id' => null,
+                    'name' => $employeeName, 'email' => $employeeEmail, 'password' => 'password', 'status' => 'active',
                 ]);
             }
-            foreach ($theirClients as [$clientName, $industry, $contact, $clientStatus]) {
-                Client::forceCreate([
+
+            foreach ($theirClients as [$clientName, $industry, $contact, $goals, $loginName, $loginEmail, $employeeIndex]) {
+                $client = Client::forceCreate([
                     'company_id' => $company->id, 'name' => $clientName, 'industry' => $industry,
-                    'contact_name' => $contact, 'goals' => 'Grow the brand on social media.',
-                    'agreed_services' => ['content'], 'status' => $clientStatus,
+                    'contact_name' => $contact, 'goals' => $goals,
+                    'agreed_services' => ['content', 'campaigns'], 'status' => 'active',
+                    'responsible_user_id' => $staffEmployees[$employeeIndex]->id,
+                ]);
+                User::forceCreate([
+                    'company_id' => $company->id, 'role_id' => $companyRoles['Client']->id, 'client_id' => $client->id,
+                    'name' => $loginName, 'email' => $loginEmail, 'password' => 'password', 'status' => 'active',
                 ]);
             }
+
+            // the AI suggests, people approve (internal review first), like Demo Agency
+            AiPolicy::forceCreate([
+                'company_id' => $company->id, 'client_id' => null, 'autonomy_level' => 'assisted', 'max_spend' => 500,
+                'approval_rules' => ['require_internal_review' => true],
+                'publish_rules' => ['auto_publish' => false, 'allowed_platforms' => ['instagram']],
+            ]);
         }
     }
 
