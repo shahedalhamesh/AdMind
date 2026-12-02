@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../components/AuthContext";
 import { can } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
@@ -19,6 +19,20 @@ export default function Team() {
   const { user } = useAuth();
   const canAdd = can(user, "users.create");
   const canEdit = can(user, "users.update");
+    const qc = useQueryClient();
+  const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const remove = useMutation({
+    mutationFn: (id: number) => usersApi.remove(id),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["clients"] });
+      setNotice({
+        kind: "success",
+        text: r.clients_unassigned > 0 ? `Removed. ${r.clients_unassigned} client(s) now have no responsible employee.` : "Removed from the team.",
+      });
+    },
+    onError: (e) => setNotice({ kind: "error", text: errorText(e) }),
+  });
 
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -102,6 +116,17 @@ export default function Team() {
         {m.role && <Badge>{m.role.name}</Badge>}
         {m.status === "disabled" && <Badge tone="warn">Disabled</Badge>}
         {canEdit && <Btn small onClick={() => setForm({ member: m })}>Edit</Btn>}
+                {canEdit && m.id !== user?.id && (
+          <Btn
+            small
+            disabled={remove.isPending}
+            onClick={() => {
+              if (window.confirm(`Remove ${m.name} from the team? They will be signed out. Their content and history stay.`)) remove.mutate(m.id);
+            }}
+          >
+            Remove
+          </Btn>
+        )}
       </div>
     </div>
   );
@@ -134,7 +159,7 @@ export default function Team() {
           </Select>
         </div>
       </div>
-
+      {notice && <div style={{ marginBottom: 14 }}><Notice kind={notice.kind}>{notice.text}</Notice></div>}
       {users.isLoading && <Loading />}
       {users.isError && <Notice kind="error">{errorText(users.error)}</Notice>}
 

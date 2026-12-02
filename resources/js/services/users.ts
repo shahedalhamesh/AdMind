@@ -42,6 +42,7 @@ export const usersApi = {
   list: (params: { q?: string; role_id?: string; status?: string }) => api<Member[]>("/users", { params }),
   create: (body: MemberCreate) => api<Member>("/users", { method: "POST", body }),
   update: (id: number, body: MemberUpdate) => api<Member>(`/users/${id}`, { method: "PUT", body }),
+    remove: (id: number) => api<{ message: string; clients_unassigned: number }>(`/users/${id}`, { method: "DELETE" }),
   roles: () => api<Role[]>("/roles"),
 };
 
