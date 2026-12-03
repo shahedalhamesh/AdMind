@@ -182,9 +182,9 @@ function GoalList({ goals, onDelete }: { goals: Goal[]; onDelete?: (g: Goal) => 
   return (
     <div style={{ display: "grid", gap: 14 }}>
       {goals.map((g) => (
-        <div key={g.id}>
+                <div key={g.id ?? `${g.metric}-${g.starts_on}`}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", fontSize: 14 }}>
-            <span><strong>{g.metric}</strong> · {num(g.current)} / {num(g.target_value)} ({g.period})</span>
+            <span><strong>{g.metric}</strong> · {num(g.current)} / {num(g.target ?? g.target_value)} ({g.period})</span>
             <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <Badge tone={goalTone(g.status)}>{GOAL_LABEL[g.status] ?? g.status}</Badge>
               {onDelete && <Btn small variant="danger" onClick={() => onDelete(g)}>Delete</Btn>}
