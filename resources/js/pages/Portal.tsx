@@ -14,7 +14,8 @@ import FeedbackForm from "../components/portal/FeedbackForm";
 import { Badge, Btn, Loading, Modal, Notice, errorText } from "../components/Ui";
 
 import BrandProfile from "../components/portal/BrandProfile";
-
+import { useI18n } from "../services/i18n";
+import LangToggle from "../components/LangToggle";
 const DECIDED: Record<string, string> = { approved: "You approved", rejected: "You rejected", changes_requested: "You asked for changes" };
 
 // The simple screen of a client's own login (and of the platform admin): its own header, no agency menu.
@@ -30,6 +31,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
         <Link to="/" style={{ color: p.text, textDecoration: "none", fontFamily: "Georgia, serif", fontSize: 22, letterSpacing: ".18em", fontWeight: 600 }}>ADMIND</Link>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ fontSize: 13, color: p.muted }}>{user?.name}</span>
+          <LangToggle />
           <Btn small onClick={toggle}>Theme</Btn>
           <Btn small onClick={logout}>Log out</Btn>
         </div>
@@ -41,6 +43,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
 type Tab = "review" | "done" | "reports" | "requests" | "feedback" | "brand";
 
 export default function Portal() {
+    const { t } = useI18n();
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>("review");
@@ -75,7 +78,7 @@ export default function Portal() {
     );
   };
 
-  const tabs: [Tab, string][] = [["review", `To review (${review.length})`], ["done", `Decided (${done.length})`], ["reports", `Reports (${sharedReports.length})`]];
+   const tabs: [Tab, string][] = [["review", `${t("To review")} (${review.length})`], ["done", `${t("Decided")} (${done.length})`], ["reports", `${t("Reports")} (${sharedReports.length})`]];
   if (can(user, "requests.create")) {
     tabs.push(["requests", "My requests"]);
     tabs.push(["feedback", "Feedback"]);
