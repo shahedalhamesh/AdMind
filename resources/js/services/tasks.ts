@@ -54,8 +54,9 @@ export const tasksApi = {
   create: (body: TaskCreate) => api<Task>("/tasks", { method: "POST", body }),
   setStatus: (id: number, status: TaskStatus) => api<Task>(`/tasks/${id}`, { method: "PUT", body: { status } }),
   remove: (id: number) => api<unknown>(`/tasks/${id}`, { method: "DELETE" }),
-  // Manager: the AI writes a content draft for this task. Only when the task is new, failed or waiting_info.
-  run: (id: number, body: { content_type: string; platform: string; language: "Arabic" | "English" }) =>
+  // The AI writes a content draft for this task (the person who owns it, or a manager).
+  // Only when the task is new, failed or waiting_info (a person's task can also be in_progress).
+  run: (id: number, body: { content_type: string; platform: string; language: "Arabic" | "English"; notes?: string }) =>
     api<{ agent_run_id: number; status: string }>(`/tasks/${id}/run`, { method: "POST", body }),
 };
 

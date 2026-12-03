@@ -29,7 +29,12 @@ export default function Meetings() {
 
   const clients = useQuery({ queryKey: ["clients", { q: "", status: "" }], queryFn: () => clientsApi.list({}) });
   const name = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
-  const list = useQuery({ queryKey: ["meetings", { clientId, status, page }], queryFn: () => meetingsApi.list({ client_id: clientId, status, page, per_page: 20 }) });
+  const list = useQuery({
+    queryKey: ["meetings", { clientId, status, page }],
+    queryFn: () => meetingsApi.list({ client_id: clientId, status, page, per_page: 20 }),
+    // keep checking while the server is still working on a meeting
+    refetchInterval: (query) => ((query.state.data?.data ?? []).some((m) => m.status === "processing") ? 5000 : false),
+  });
   const items = list.data?.data ?? [];
 
   return (
