@@ -28,7 +28,7 @@ export default function QuickRecordMeeting({ defaultClient, onClose }: { default
   const chunks = useRef<Blob[]>([]);
   const timer = useRef<number | undefined>(undefined);
   const alive = useRef(true);
-
+  const discard = useRef(false);
   useEffect(() => () => { alive.current = false; window.clearInterval(timer.current); rec.current?.stream.getTracks().forEach((t) => t.stop()); }, []);
 
   const fail = (msg: string) => { setError(msg); setPhase("error"); };
@@ -37,7 +37,7 @@ export default function QuickRecordMeeting({ defaultClient, onClose }: { default
     try {
       setPhase("sending");
       const name = title.trim() || `Meeting ${new Date().toLocaleDateString("en-GB")}`;
-      const meeting = await meetingsApi.create({ client_id: Number(clientId), title: name });
+      const meeting = await meetingsApi.create({ client_id: Number(clientId), title: name, held_at: new Date().toISOString() });
       await meetingsApi.uploadRecording(meeting.id, blob, "meeting.webm", language);
       qc.invalidateQueries({ queryKey: ["meetings"] });
 
@@ -66,8 +66,9 @@ export default function QuickRecordMeeting({ defaultClient, onClose }: { default
       const r = new MediaRecorder(stream);
       chunks.current = [];
       r.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
-      r.onstop = () => {
+            r.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (discard.current) return; // cancelled: throw the recording away
         const blob = new Blob(chunks.current, { type: "audio/webm" });
         if (blob.size > 50 * 1024 * 1024) { fail("The recording is larger than 50 MB. Record a shorter meeting."); return; }
         void process(blob);
@@ -82,14 +83,21 @@ export default function QuickRecordMeeting({ defaultClient, onClose }: { default
     }
   };
   const stop = () => { window.clearInterval(timer.current); rec.current?.stop(); };
-
+  const cancel = () => {
+    window.clearInterval(timer.current);
+    if (phase === "recording") {
+      discard.current = true;
+      rec.current?.stop();
+    }
+    onClose();
+  };
   const busy = phase === "sending" || phase === "transcribing" || phase === "summarizing";
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
   const msg: Record<string, string> = { sending: "Sending the audio…", transcribing: "Turning the audio into text… this can take a few minutes.", summarizing: "The AI is summarizing…" };
 
   return (
-    <Modal title="Record a meeting" onClose={() => { if (phase !== "recording" && !busy) onClose(); }} width={540}>
+    <Modal title="Record a meeting" onClose={cancel} width={540}>
       <div style={{ display: "grid", gap: 14 }}>
         <Field label="Client *">
           <Select value={clientId} onChange={(e) => setClientId(e.target.value)} disabled={phase !== "idle" && phase !== "error"}>
@@ -119,7 +127,7 @@ export default function QuickRecordMeeting({ defaultClient, onClose }: { default
           ) : (
             <Btn variant="danger" onClick={stop}>■ Stop and analyze</Btn>
           )}
-          <Btn onClick={onClose} disabled={phase === "recording" || busy}>Cancel</Btn>
+          <Btn onClick={cancel}>Cancel</Btn>
         </div>
         <span style={{ fontSize: 12, color: p.muted, lineHeight: 1.5 }}>When you stop, the meeting is created and the AI writes the summary and suggests action items. You confirm them on the next page.</span>
       </div>
