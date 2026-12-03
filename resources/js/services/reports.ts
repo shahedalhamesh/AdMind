@@ -22,7 +22,8 @@ export type Goal = {
   id: number;
   client_id: number;
   metric: string;
-  target_value: number | string;
+    target_value?: number | string; // /goals
+  target?: number | string; // data.goals[] inside a report
   period: (typeof GOAL_PERIODS)[number];
   starts_on: string;
   ends_on: string;
