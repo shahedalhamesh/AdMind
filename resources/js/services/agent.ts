@@ -18,6 +18,7 @@ export type AgentRun = {
   mode: string;
   task_id: number | null;
   content_id: number | null;
+    input?: { content_id?: number } | null;
   needs_info: boolean;
   conversation_id: number | null;
   output: string | null;

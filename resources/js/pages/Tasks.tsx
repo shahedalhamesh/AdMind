@@ -1,16 +1,17 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../components/AuthContext";
 import { can } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
 import { clientsApi } from "../services/clients";
 import { usersApi } from "../services/users";
+import { agentApi } from "../services/agent";
 import { CONTENT_TYPES, fmtDateTime, localToIso } from "../services/content";
 import { AGENT_NAMES, TASK_PRIORITIES, TASK_STATUSES, isTaskOverdue, priorityTone, taskTone, tasksApi } from "../services/tasks";
 import type { Task, TaskStatus } from "../services/tasks";
 import { Badge, Btn, Field, Loading, Modal, Notice, RED, Select, TextArea, TextInput, errorText, fieldError } from "../components/Ui";
-import TaskRelations from "../components/TaskRelations";
+
 export default function Tasks() {
   const { p } = usePortalTheme();
   const { user } = useAuth();
@@ -64,11 +65,9 @@ export default function Tasks() {
             <option value="">All priorities</option>
             {TASK_PRIORITIES.map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}
           </Select>
-          
         </div>
-               <Btn small variant={mine ? "primary" : "ghost"} onClick={() => setMine((v) => !v)}>My tasks</Btn>
+        <Btn small variant={mine ? "primary" : "ghost"} onClick={() => setMine((v) => !v)}>My tasks</Btn>
       </div>
-      
 
       {list.isLoading && <Loading />}
       {list.isError && <Notice kind="error">{errorText(list.error)}</Notice>}
@@ -102,18 +101,48 @@ function TaskDetail({ task, onClose }: { task: Task; onClose: () => void }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const [contentType, setContentType] = useState("post");
   const [language, setLanguage] = useState<"Arabic" | "English">("Arabic");
+  const [notes, setNotes] = useState("");
+  const [runId, setRunId] = useState<number | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["tasks"] });
 
   const save = useMutation({ mutationFn: () => tasksApi.setStatus(task.id, status), onSuccess: () => { refresh(); onClose(); } });
   const remove = useMutation({ mutationFn: () => tasksApi.remove(task.id), onSuccess: () => { refresh(); onClose(); } });
-  const run = useMutation({ mutationFn: () => tasksApi.run(task.id, { content_type: contentType, platform: "instagram", language }), onSuccess: refresh });
+  const byHand = useMutation({ mutationFn: () => tasksApi.setStatus(task.id, "in_progress"), onSuccess: () => { refresh(); onClose(); } });
+  const run = useMutation({
+    mutationFn: () => tasksApi.run(task.id, { content_type: contentType, platform: "instagram", language, ...(notes.trim() ? { notes: notes.trim() } : {}) }),
+    onSuccess: (r) => { setRunId(r.agent_run_id); refresh(); },
+  });
+  const runQuery = useQuery({
+    queryKey: ["agent-run", runId],
+    queryFn: () => agentApi.run(runId as number),
+    enabled: runId !== null,
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 3000 : false),
+  });
+  const result = runQuery.data;
+  const working = run.isPending || (runId !== null && (!result || result.status === "running"));
+  const draftId = result?.input?.content_id ?? result?.content_id ?? null;
+  const needsInfo = task.status === "waiting_info" || !!result?.needs_info;
+  const finished = result?.status === "succeeded" && !result.needs_info;
 
-  const canRun = can(user, "tasks.assign") && task.assignee_type === "agent" && ["new", "failed", "waiting_info"].includes(task.status);
-  const err = save.error ?? remove.error ?? run.error;
-    const canAssign = can(user, "tasks.assign");
+  useEffect(() => {
+    if (!result || result.status === "running") return;
+    refresh();
+    if (result.status === "succeeded" && !result.needs_info && draftId) {
+      onClose();
+      navigate(`/content/${draftId}`);
+    }
+  }, [result?.status]);
+
+  const byAgent = task.assignee_type === "agent" && task.assignee_agent === "content";
+  const byPerson = task.assignee_type === "user" && task.assignee_user_id !== null;
+  const canRun = !!task.client_id && ((byAgent && ["new", "failed", "waiting_info"].includes(task.status)) || (byPerson && ["new", "in_progress", "failed", "waiting_info"].includes(task.status)));
+  const canByHand = byPerson && task.status !== "in_progress";
+  const err = save.error ?? remove.error ?? run.error ?? byHand.error;
+  const canAssign = can(user, "tasks.assign");
   // "Waiting for approval" is set by the system only. "Completed" by hand only for the Owner and the Manager.
   const statusOptions = TASK_STATUSES.filter((s) => s.id === task.status || (!["waiting_approval", "failed"].includes(s.id) && (s.id !== "completed" || canAssign)));
 
@@ -130,36 +159,53 @@ function TaskDetail({ task, onClose }: { task: Task; onClose: () => void }) {
           {task.assignee_type === "agent" ? `Assigned to the AI (${task.assignee_agent})` : task.assignee_user ? `Assigned to ${task.assignee_user.name}` : "Not assigned"}
           {task.due_at && ` · Due ${fmtDateTime(task.due_at)}`}
         </div>
-        <TaskRelations taskId={task.id} clientId={task.client_id} />
 
         {can(user, "tasks.update") && (
           <Field label="Status" error={fieldError(save.error, "status")}>
             <Select value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
-                            {statusOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              {statusOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </Select>
           </Field>
         )}
 
         {canRun && (
           <div style={{ display: "grid", gap: 10, padding: 14, borderRadius: 12, border: `1px solid ${p.border}` }}>
-            <strong style={{ fontSize: 14 }}>Run with the AI</strong>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ width: 150 }}>
-                <Select aria-label="Content type" value={contentType} onChange={(e) => setContentType(e.target.value)}>
-                  {CONTENT_TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
-                </Select>
+            <strong style={{ fontSize: 14 }}>Create in Content</strong>
+            {needsInfo && !working && (
+              <div style={{ padding: "10px 12px", borderRadius: 10, border: `1px solid ${p.border}`, fontSize: 13, lineHeight: 1.6 }}>
+                <strong>The AI needs more information.</strong> Add the details below and try again.
+                {result?.output && <div dir="auto" style={{ marginTop: 6, color: p.muted, whiteSpace: "pre-wrap" }}>{result.output}</div>}
               </div>
-              <div style={{ width: 150 }}>
-                <Select aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value as "Arabic" | "English")}>
-                  <option value="Arabic">Arabic</option>
-                  <option value="English">English</option>
-                </Select>
-              </div>
-            </div>
-            {run.isSuccess ? (
-              <Notice kind="success">The AI is working on it. When the draft is ready, the reviewer gets a notification and it appears in Content.</Notice>
+            )}
+            {finished ? (
+              <>
+                <Notice kind="success">The draft is ready.</Notice>
+                {draftId && <div><Btn small variant="primary" onClick={() => navigate(`/content/${draftId}`)}>Open the draft</Btn></div>}
+              </>
             ) : (
-              <div><Btn small variant="primary" onClick={() => run.mutate()} disabled={run.isPending}>{run.isPending ? "Starting…" : "Run"}</Btn></div>
+              <>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ width: 150 }}>
+                    <Select aria-label="Content type" value={contentType} onChange={(e) => setContentType(e.target.value)} disabled={working}>
+                      {CONTENT_TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
+                    </Select>
+                  </div>
+                  <div style={{ width: 150 }}>
+                    <Select aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value as "Arabic" | "English")} disabled={working}>
+                      <option value="Arabic">Arabic</option>
+                      <option value="English">English</option>
+                    </Select>
+                  </div>
+                </div>
+                <Field label="Extra information (optional)">
+                  <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} dir="auto" disabled={working} />
+                </Field>
+                {result?.status === "failed" && <Notice kind="error">{result.error || "The AI could not finish. Try again."}</Notice>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Btn small variant="primary" onClick={() => run.mutate()} disabled={working}>{working ? "The AI is working…" : "Create in Content"}</Btn>
+                  {canByHand && <Btn small onClick={() => byHand.mutate()} disabled={working || byHand.isPending}>I'll do it myself</Btn>}
+                </div>
+              </>
             )}
           </div>
         )}
