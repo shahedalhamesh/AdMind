@@ -141,7 +141,7 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
         Route::get('/', [TaskController::class, 'show'])->middleware('permission:tasks.view');
         Route::put('/', [TaskController::class, 'update'])->middleware('permission:tasks.update');
         Route::delete('/', [TaskController::class, 'destroy'])->middleware('permission:tasks.delete');
-        Route::post('/run', [TaskController::class, 'run'])->middleware(['permission:tasks.assign', EnforceAiPolicy::class]);
+        Route::post('/run', [TaskController::class, 'run'])->middleware(['permission:tasks.update', EnforceAiPolicy::class]);
         Route::post('/dependencies', [TaskController::class, 'addDependency'])->middleware('permission:tasks.assign');
         Route::delete('/dependencies/{dependsOnId}', [TaskController::class, 'removeDependency'])
             ->whereNumber('dependsOnId')->middleware('permission:tasks.assign');
