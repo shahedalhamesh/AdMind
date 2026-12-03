@@ -320,6 +320,8 @@ export default function AdmindWorkspace() {
                     size="large"
                     text="continue_with"
                     shape="rectangular"
+                                        key={lang}
+                    {...({ locale: lang === "ar" ? "ar" : "en" } as Record<string, string>)}
                    
                   />
                 </div>
