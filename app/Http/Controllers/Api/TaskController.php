@@ -196,20 +196,28 @@ class TaskController extends Controller
     }
 
     /**
-     * Let the AI do the task (assignee must be the content agent, task needs a client).
-     * The result becomes a content draft linked to the task; the task goes to waiting_approval and the
-     * client's responsible employee gets a notification. Returns 202 + agent_run_id.
-     * Body (all optional): content_type (post|reel|video|story|ad), platform, language.
+     * Let the AI do the task. Works for a task given to the content agent, and also for a task given
+     * to a person: the person opens the task and chooses "Create with AI" (or does it by hand instead).
+     * The task needs a client. The result becomes a content draft linked to the task; the task goes to
+     * waiting_approval and the client's responsible employee gets a notification. Returns 202 + agent_run_id.
+     * Body (all optional): content_type (post|reel|video|story|ad), platform, language,
+     * notes (extra facts from the person, for example the details of an offer; the AI treats them as part of the request).
      */
     public function run(Request $request, int $id): JsonResponse
     {
-        $task = Task::findOrFail($id);
+        // only a task this person can see (an Employee: their own tasks)
+        $task = $this->visible($request)->findOrFail($id);
 
-        abort_unless($task->assignee_type === 'agent' && $task->assignee_agent === 'content', 422,
-            'Only tasks assigned to the content agent can be run by the AI for now.');
+        $byAgent = $task->assignee_type === 'agent' && $task->assignee_agent === 'content';
+        $byPerson = $task->assignee_type === 'user' && $task->assignee_user_id !== null;
+
+        abort_unless($byAgent || $byPerson, 422,
+            'Only tasks assigned to a person or to the content agent can be run by the AI for now.');
         abort_unless($task->client_id, 422, 'The task needs a client.');
-        abort_unless(in_array($task->status, ['new', 'failed', 'waiting_info'], true), 422,
-            'This task is already running or finished.');
+
+        // a person may start by hand (in_progress) and still ask the AI afterwards
+        $allowed = $byPerson ? ['new', 'in_progress', 'failed', 'waiting_info'] : ['new', 'failed', 'waiting_info'];
+        abort_unless(in_array($task->status, $allowed, true), 422, 'This task is already running or finished.');
 
         $blocked = TaskDependency::where('task_id', $task->id)
             ->whereIn('depends_on_task_id', Task::where('status', '!=', 'completed')->select('id'))->exists();
@@ -223,13 +231,17 @@ class TaskController extends Controller
             'content_type' => ['nullable', Rule::in(['post', 'reel', 'video', 'story', 'ad'])],
             'platform' => ['nullable', Rule::in(['instagram', 'facebook', 'tiktok', 'x', 'linkedin', 'snapchat'])],
             'language' => ['nullable', 'string', 'max:30'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
         $contentType = $data['content_type'] ?? 'post';
         $platform = $data['platform'] ?? 'instagram';
         $language = $data['language'] ?? 'English';
 
+        $notes = trim((string) ($data['notes'] ?? ''));
+
         $message = "Task: {$task->title}\n"
             . ($task->description ? "Details: {$task->description}\n" : '')
+            . ($notes !== '' ? "Extra information from the employee (use it as facts for this task): {$notes}\n" : '')
             . "Write a {$contentType} for {$platform} in {$language}, following the client's brand profile. "
             . 'Return only the final text, ready to publish. '
             . 'If information is missing, answer with "Note to employee:" and say what is missing.';
