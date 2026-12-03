@@ -7,7 +7,7 @@ import { ApiError } from "../services/api";
 import { usePortalTheme } from "../services/portalTheme";
 import { usersApi } from "../services/users";
 import { agentApi } from "../services/agent";
-import { fmtDateTime, localToIso } from "../services/content";
+import { fmtDateTime } from "../services/content";
 import { AGENT_NAMES, TASK_PRIORITIES } from "../services/tasks";
 import { MEETING_STATUS_LABEL, meetingsApi } from "../services/meetings";
 import type { ActionItem } from "../services/meetings";
@@ -236,14 +236,15 @@ function ConfirmItem({ item, onClose, onDone }: { item: ActionItem; onClose: () 
   const users = useQuery({ queryKey: ["users", { q: "", role_id: "", status: "active" }], queryFn: () => usersApi.list({ status: "active" }) });
   const staff = (users.data ?? []).filter((u) => u.client_id === null);
   const [assignee, setAssignee] = useState(item.suggested_assignee_id ? `user:${item.suggested_assignee_id}` : "");
-  const [due, setDue] = useState("");
+    const [dueDate, setDueDate] = useState("");
+  const [dueTime, setDueTime] = useState("");
   const [priority, setPriority] = useState("medium");
   const confirm = useMutation({
     mutationFn: () => {
       const [kind, value] = assignee.split(":");
       return meetingsApi.confirmItem(item.id, {
         priority,
-        ...(due ? { due_at: localToIso(due) } : {}),
+                ...(dueDate ? { due_at: new Date(`${dueDate}T${dueTime || "09:00"}`).toISOString() } : {}),
         ...(kind === "user" ? { assignee_user_id: Number(value) } : {}),
         ...(kind === "agent" ? { assignee_agent: value } : {}),
       });
@@ -261,10 +262,13 @@ function ConfirmItem({ item, onClose, onDone }: { item: ActionItem; onClose: () 
             <optgroup label="AI agent">{AGENT_NAMES.map((a) => <option key={a} value={`agent:${a}`}>AI · {a}</option>)}</optgroup>
           </Select>
         </Field>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <Field label="Priority"><Select value={priority} onChange={(e) => setPriority(e.target.value)}>{TASK_PRIORITIES.map((x) => <option key={x} value={x}>{x}</option>)}</Select></Field>
-          <Field label="Due"><TextInput type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        </div>
+                  <Field label="Priority"><Select value={priority} onChange={(e) => setPriority(e.target.value)}>{TASK_PRIORITIES.map((x) => <option key={x} value={x}>{x}</option>)}</Select></Field>
+        <Field label="Due (optional)">
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <TextInput type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <TextInput type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} disabled={!dueDate} />
+          </div>
+        </Field>
         {confirm.isError && <Notice kind="error">{errorText(confirm.error)}</Notice>}
         <div style={{ display: "flex", gap: 8 }}>
           <Btn variant="primary" type="submit" disabled={confirm.isPending}>{confirm.isPending ? "Creating…" : "Create the task"}</Btn>
