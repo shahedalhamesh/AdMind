@@ -275,6 +275,28 @@ const ar: Record<string, string> = {
   "Waiting for approval": "بانتظار الموافقة",
   "Waiting for info": "بانتظار معلومات",
   Spent: "المصروف",
+    Arabic: "العربية",
+  "Choose a client first": "اختاري عميل أول",
+  Image: "صورة",
+    // login
+  "Secure agent access": "دخول آمن للوكلاء",
+  "Welcome back.": "أهلاً بعودتك.",
+  "Welcome to AdMind Set your Email&Password to Continue.": "أهلاً بك في AdMind. أدخلي بريدك وكلمة المرور للمتابعة.",
+  "Continue with Google": "المتابعة باستخدام Google",
+  "or use email": "أو استخدمي البريد",
+  "Work email": "بريد العمل",
+  "Enter your password": "أدخلي كلمة المرور",
+  "Remember me": "تذكّرني",
+  "Forgot password?": "نسيتِ كلمة المرور؟",
+  "Enter workspace": "دخول مساحة العمل",
+  "Signing in…": "جاري تسجيل الدخول…",
+  "New to AdMind?": "جديدة على AdMind؟",
+  "Create an account": "إنشاء حساب",
+  "Live orchestration": "تنسيق مباشر",
+  "Multi-agent intelligence system": "نظام ذكاء متعدد الوكلاء",
+  "Toggle color theme": "تبديل المظهر",
+  "Show password": "إظهار كلمة المرور",
+  "Hide password": "إخفاء كلمة المرور",
 };
 
 type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (s: string) => string; dir: "ltr" | "rtl" };
