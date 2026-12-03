@@ -138,10 +138,11 @@ export function fmtDateTime(v: string | null | undefined): string {
 }
 
 // <input type="datetime-local"> gives "2026-11-15T10:30" in the person's own time: send it as a full ISO time.
-export function localToIso(local: string): string {
-  return new Date(local).toISOString();
+export function localToIso(local: string): string | undefined {
+  if (!local) return undefined;
+  const d = new Date(local);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
-
 // The other way: an ISO time from the API becomes the "2026-11-15T10:30" an <input type="datetime-local"> wants.
 export function isoToLocal(iso: string): string {
   const d = new Date(iso);
