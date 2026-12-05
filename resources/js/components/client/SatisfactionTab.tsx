@@ -5,12 +5,52 @@ import { can } from "../../services/auth";
 import { usePortalTheme } from "../../services/portalTheme";
 import { fmtDateTime } from "../../services/content";
 import { satisfactionApi, stars } from "../../services/satisfaction";
-import type { Sentiment } from "../../services/satisfaction";
-import { Badge, Btn, Loading, Notice, errorText } from "../Ui";
+import type { Feedback, Sentiment } from "../../services/satisfaction";
+import { Badge, Btn, Loading, Notice, TextArea, errorText } from "../Ui";
 
 const SENTIMENT_TONE: Record<Sentiment, "good" | "warn" | "bad"> = { positive: "good", neutral: "warn", negative: "bad" };
 
-// The client writes its own feedback from the client portal (Feedback tab). Here the team only reads it.
+// The agency's reply to one feedback (for example an apology). Sending again replaces the reply.
+function ReplyBox({ item, canReply }: { item: Feedback; canReply: boolean }) {
+  const { p } = usePortalTheme();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(item.reply ?? "");
+  const send = useMutation({
+    mutationFn: () => satisfactionApi.reply(item.id, text.trim()),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["satisfaction", item.client_id] }); setOpen(false); },
+  });
+
+  if (open) {
+    return (
+      <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+        <TextArea value={text} onChange={(e) => setText(e.target.value)} dir="auto" placeholder="Write your reply to the client…" autoFocus />
+        {send.isError && <Notice kind="error">{errorText(send.error)}</Notice>}
+        <div style={{ display: "flex", gap: 8 }}>
+          <Btn small variant="primary" onClick={() => send.mutate()} disabled={send.isPending || !text.trim()}>{send.isPending ? "Sending…" : "Send reply"}</Btn>
+          <Btn small onClick={() => { setText(item.reply ?? ""); setOpen(false); }}>Cancel</Btn>
+        </div>
+      </div>
+    );
+  }
+
+  if (item.reply) {
+    return (
+      <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, border: `1px solid ${p.border}` }}>
+        <div style={{ fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", color: p.muted }}>Your reply</div>
+        <div dir="auto" style={{ marginTop: 4, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.6 }}>{item.reply}</div>
+        <div style={{ marginTop: 6, display: "flex", gap: 10, alignItems: "center", fontSize: 12, color: p.muted }}>
+          {item.replied_at && <span>{fmtDateTime(item.replied_at)}</span>}
+
+        </div>
+      </div>
+    );
+  }
+
+  return canReply ? <div style={{ marginTop: 10 }}><Btn small onClick={() => setOpen(true)}>Reply</Btn></div> : null;
+}
+
+// The client writes its own feedback from the client portal (Feedback tab). Here the team reads it and can reply.
 export default function SatisfactionTab({ clientId }: { clientId: number }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
@@ -73,6 +113,7 @@ export default function SatisfactionTab({ clientId }: { clientId: number }) {
               </div>
               {r.comment && <div dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 15, lineHeight: 1.6 }}>{r.comment}</div>}
               <div style={{ marginTop: 6, fontSize: 12, color: p.muted }}>{fmtDateTime(r.created_at)}</div>
+              <ReplyBox key={`${r.id}-${r.replied_at ?? ""}`} item={r} canReply={canEdit} />
             </div>
             {canEdit && (
               <Btn small variant="danger" disabled={remove.isPending}
