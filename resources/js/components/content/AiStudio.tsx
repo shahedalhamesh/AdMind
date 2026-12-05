@@ -32,13 +32,14 @@ const STEP_LABEL: Record<string, string> = {
 const stepLabel = (s?: string) => (s ? STEP_LABEL[s] ?? s.replace(/_/g, " ") + "…" : "Starting…");
 
 // One place to talk to the AI: it writes text, or makes an image, a reel or a story (an image at 9:16).
-export default function AiStudio({ clients, onClose }: { clients: { id: number; name: string }[]; onClose: () => void }) {
+// `initial`: open with a client and a task (or a post) already chosen, so the question is about it.
+export default function AiStudio({ clients, onClose, initial }: { clients: { id: number; name: string }[]; onClose: () => void; initial?: { clientId?: string; taskId?: number; contentId?: number } }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
   const canMedia = can(user, "content.create");
 
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initial?.clientId ?? "");
   const [mode, setMode] = useState<Mode>("text");
   const [language, setLanguage] = useState<"Arabic" | "English">("Arabic");
   const [voice, setVoice] = useState<Voice>("none");
@@ -51,7 +52,16 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
   const policy = useAiOff(clientId);
 
   const send = useMutation({
-    mutationFn: (message: string) => agentApi.chat({ client_id: Number(clientId), message, conversation_id: conversationId, language }),
+    mutationFn: (message: string) =>
+      agentApi.chat({
+        client_id: Number(clientId),
+        message,
+        conversation_id: conversationId,
+        language,
+        // the task or post is sent with the first message only; the conversation remembers it
+        ...(conversationId === null && initial?.taskId ? { task_id: initial.taskId } : {}),
+        ...(conversationId === null && initial?.contentId ? { content_id: initial.contentId } : {}),
+      }),
     onSuccess: (res) => {
       setConversationId(res.conversation_id);
       setRunId(res.agent_run_id);
@@ -154,7 +164,7 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "16px 0", alignItems: "center" }}>
         <div style={{ width: 240 }}>
-          <Select aria-label="Client" value={clientId} onChange={(e) => changeClient(e.target.value)}>
+          <Select aria-label="Client" value={clientId} onChange={(e) => changeClient(e.target.value)} disabled={!!(initial?.taskId || initial?.contentId)}>
             <option value="">Choose a client…</option>
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
@@ -178,6 +188,12 @@ export default function AiStudio({ clients, onClose }: { clients: { id: number; 
           </div>
         )}
       </div>
+
+      {(initial?.taskId || initial?.contentId) && (
+        <div style={{ marginBottom: 14 }}>
+          <Badge>{initial.taskId ? `Asking about task #${initial.taskId}` : `Asking about post #${initial.contentId}`}</Badge>
+        </div>
+      )}
 
       {policy.off && (
         <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 12, border: `1px solid ${p.border}`, color: p.muted, fontSize: 13 }}>

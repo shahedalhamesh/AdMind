@@ -257,7 +257,7 @@ function App() {
                                                 </RequirePermission>
                                             }
                                         />
-                                        <Route
+                                                                                <Route
                                             path="/campaigns"
                                             element={
                                                 <RequirePermission perm="campaigns.view">
@@ -265,8 +265,7 @@ function App() {
                                                 </RequirePermission>
                                             }
                                         />
-                                    </Route>
-                                                                            <Route
+                                        <Route
                                             path="/calendar"
                                             element={
                                                 <RequirePermission perm="content.view">
@@ -274,6 +273,9 @@ function App() {
                                                 </RequirePermission>
                                             }
                                         />
+                                    </Route>
+
+                                    {/* The client's own login */}
 
                                     {/* The client's own login */}
                                     <Route path="/portal" element={<Portal />} />

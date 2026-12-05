@@ -18,7 +18,7 @@ export type AgentRun = {
   mode: string;
   task_id: number | null;
   content_id: number | null;
-    input?: { content_id?: number } | null;
+  input?: { content_id?: number } | null;
   needs_info: boolean;
   conversation_id: number | null;
   output: string | null;
@@ -31,9 +31,10 @@ export type AgentRun = {
 };
 
 export const agentApi = {
-  // omit conversation_id to start a new conversation; send it to continue one
-  chat: (body: { client_id: number; message: string; conversation_id?: number | null; language: "Arabic" | "English" }) =>
-    api<{ agent_run_id: number; conversation_id: number; status: string }>("/agent/chat", {
+  // omit conversation_id to start a new conversation; send it to continue one.
+  // task_id / content_id (optional, same client): the question is about that task or post. Send them with the first message only.
+  chat: (body: { client_id: number; message: string; conversation_id?: number | null; language: "Arabic" | "English"; task_id?: number; content_id?: number }) =>
+    api<{ agent_run_id: number; conversation_id: number; status: string; task_id?: number | null; content_id?: number | null }>("/agent/chat", {
       method: "POST",
       body: { ...body, conversation_id: body.conversation_id ?? undefined },
     }),

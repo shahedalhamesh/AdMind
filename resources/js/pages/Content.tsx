@@ -25,6 +25,11 @@ export default function Content() {
   const allowAi = canUseAssistant(user);
   const [tab, setTab] = useState<Tab>("content");
   const [studio, setStudio] = useState(allowAi && params.get("ai") === "1");
+    // "Ask the agent" on a task or a post opens the chat with it already chosen: /content?ai=1&client_id=1&task_id=5
+  const askClient = params.get("client_id") ?? "";
+  const askTask = Number(params.get("task_id")) || undefined;
+  const askContent = Number(params.get("content_id")) || undefined;
+  const initial = askClient ? { clientId: askClient, taskId: askTask, contentId: askContent } : undefined;
 
   const clients = useQuery({ queryKey: ["clients", { q: "", status: "" }], queryFn: () => clientsApi.list({}), enabled: can(user, "clients.view") });
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
@@ -45,7 +50,7 @@ export default function Content() {
 
       {allowAi && studio && (
         <div style={{ marginTop: 22 }}>
-          <AiStudio clients={clients.data ?? []} onClose={() => setStudio(false)} />
+                    <AiStudio clients={clients.data ?? []} onClose={() => setStudio(false)} initial={initial} />
         </div>
       )}
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../components/AuthContext";
-import { can } from "../services/auth";
+import { can, canUseAssistant } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
 import { clientsApi } from "../services/clients";
 import { usersApi } from "../services/users";
@@ -213,9 +213,12 @@ function TaskDetail({ task, onClose }: { task: Task; onClose: () => void }) {
         {err && <Notice kind="error">{errorText(err)}</Notice>}
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {can(user, "tasks.update") && <Btn variant="primary" onClick={() => save.mutate()} disabled={save.isPending || status === task.status}>{save.isPending ? "Saving…" : "Save status"}</Btn>}
             <Btn onClick={onClose}>Close</Btn>
+            {task.client_id && canUseAssistant(user) && (
+              <Btn onClick={() => { onClose(); navigate(`/content?ai=1&client_id=${task.client_id}&task_id=${task.id}`); }}>Ask the agent</Btn>
+            )}
           </div>
           {can(user, "tasks.delete") && (
             <Btn variant="danger" onClick={() => { if (window.confirm("Delete this task and its subtasks?")) remove.mutate(); }} disabled={remove.isPending}>Delete</Btn>
