@@ -54,6 +54,7 @@ import AssistantGuard from './components/AssistantGuard';
 import Renewals from './pages/Renewals';
 import AuditLog from './pages/AuditLog';
 import AgentPerformance from './pages/AgentPerformance';
+import Calendar from './pages/Calendar';
 const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
@@ -265,6 +266,14 @@ function App() {
                                             }
                                         />
                                     </Route>
+                                                                            <Route
+                                            path="/calendar"
+                                            element={
+                                                <RequirePermission perm="content.view">
+                                                    <Calendar />
+                                                </RequirePermission>
+                                            }
+                                        />
 
                                     {/* The client's own login */}
                                     <Route path="/portal" element={<Portal />} />

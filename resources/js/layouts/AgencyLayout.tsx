@@ -31,6 +31,7 @@ const MAIN: NavItem[] = [
   { to: "/content", label: "Content", icon: "content", built: true, perm: "content.view" },
   { to: "/media", label: "Media", icon: "content", built: true, perm: "content.view" },
   { to: "/approvals", label: "Approvals", icon: "ok", built: true, perm: "approvals.respond" },
+    { to: "/calendar", label: "Calendar", icon: "task", built: true, perm: "content.view" },
 ];
 const SOON: NavItem[] = [
   { to: "/tasks", label: "Tasks", icon: "task", built: true, perm: "tasks.view" },
