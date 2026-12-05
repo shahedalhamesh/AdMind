@@ -80,6 +80,8 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     Route::delete('/client-interactions/{id}', [ClientInteractionController::class, 'destroy'])->whereNumber('id')->middleware('permission:clients.update');
     Route::get('/satisfaction/overview', [SatisfactionController::class, 'overview'])->middleware('permission:clients.view');
     Route::post('/satisfaction', [SatisfactionController::class, 'submit'])->middleware('permission:requests.create');
+    Route::get('/satisfaction/mine', [SatisfactionController::class, 'mine'])->middleware('permission:requests.create');
+    Route::post('/satisfaction/{id}/reply', [SatisfactionController::class, 'reply'])->whereNumber('id')->middleware('permission:clients.update');
     Route::delete('/satisfaction/{id}', [SatisfactionController::class, 'destroy'])->whereNumber('id')->middleware('permission:clients.update');
     Route::get('/contracts', [ContractController::class, 'index'])->middleware('permission:clients.view');
     Route::post('/contracts', [ContractController::class, 'store'])->middleware('permission:clients.update');

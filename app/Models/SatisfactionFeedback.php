@@ -14,6 +14,10 @@ class SatisfactionFeedback extends Model
 
     protected $guarded = ['id', 'company_id'];
 
+    protected $casts = [
+        'replied_at' => 'datetime',
+    ];
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class, 'company_id');

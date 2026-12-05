@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\SatisfactionFeedback;
+use App\Models\User;
 use App\Services\ContentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
  * How satisfied clients are. The team records feedback (clients.update); a client login can leave its own
  * feedback (permission requests.create). Low ratings and complaints notify the managers.
  * Sentiment comes from the rating when not given: 4 or 5 positive, 3 neutral, 1 or 2 negative.
+ * The agency can answer a piece of feedback (reply, clients.update); the client is notified and can read the reply.
  */
 class SatisfactionController extends Controller
 {
@@ -82,6 +84,41 @@ class SatisfactionController extends Controller
         abort_if(empty($data['rating']) && empty($data['comment']), 422, 'Send a rating or a comment.');
 
         return response()->json($this->save($client, $data + ['source' => 'survey']), 201);
+    }
+
+    /** A client login reads its own feedback (newest first) with the agency's replies. */
+    public function mine(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->client_id, 403, 'Only a client account can use this.');
+
+        return response()->json([
+            'feedback' => SatisfactionFeedback::where('client_id', $user->client_id)->orderByDesc('id')->get(),
+        ]);
+    }
+
+    /** Staff answers a piece of feedback, for example an apology. Body: reply (text). Sending again replaces the reply. */
+    public function reply(Request $request, int $id): JsonResponse
+    {
+        $item = SatisfactionFeedback::findOrFail($id);
+        $data = $request->validate([
+            'reply' => ['required', 'string', 'min:2', 'max:3000'],
+        ]);
+
+        $item->forceFill([
+            'reply' => $data['reply'],
+            'replied_by' => $request->user()->id,
+            'replied_at' => now(),
+        ])->save();
+
+        $clientUserIds = User::where('client_id', $item->client_id)->pluck('id')->all();
+        if ($clientUserIds) {
+            ContentService::notify($item->company_id, $clientUserIds, 'feedback_reply',
+                'Your agency replied to your feedback', mb_substr($data['reply'], 0, 200),
+                ['client_id' => $item->client_id, 'feedback_id' => $item->id]);
+        }
+
+        return response()->json($item->fresh());
     }
 
     public function destroy(int $id): JsonResponse
