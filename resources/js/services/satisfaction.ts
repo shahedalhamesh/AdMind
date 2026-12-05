@@ -13,6 +13,9 @@ export type Feedback = {
   sentiment: Sentiment | null;
   topic: string | null;
   created_at: string;
+    reply?: string | null;
+  replied_by?: unknown;
+  replied_at?: string | null;
 };
 
 export type SatisfactionSummary = {
@@ -49,6 +52,10 @@ export const satisfactionApi = {
   add: (clientId: number, body: { source: FeedbackSource; rating?: number; comment?: string; topic?: string }) =>
     api<Feedback>(`/clients/${clientId}/satisfaction`, { method: "POST", body }),
   remove: (id: number) => api<{ message: string }>(`/satisfaction/${id}`, { method: "DELETE" }),
+    // Owner/Manager (clients.update). Sending again replaces the reply.
+  reply: (id: number, reply: string) => api<Feedback>(`/satisfaction/${id}/reply`, { method: "POST", body: { reply } }),
+    // The client's own feedback, newest first, with the agency reply (client portal).
+   mine: () => api<unknown>("/satisfaction/mine"),
 };
 
 export const stars = (n: number | null) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "");
