@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AiPolicyController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\ApprovalController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\Api\CampaignController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ClientInteractionController;
@@ -181,6 +182,9 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
         Route::post('/schedule', [PublishController::class, 'schedule'])->middleware('permission:content.update');
     });
 
+    // Content calendar (posts by date + task due dates)
+    Route::get('/calendar', [CalendarController::class, 'index'])->middleware('permission:content.view');
+
     // Publishing
     Route::get('/publish-jobs', [PublishController::class, 'index'])->middleware('permission:content.view');
     Route::prefix('publish-jobs/{id}')->whereNumber('id')->group(function () {
@@ -211,6 +215,7 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     Route::get('/recommendations', [RecommendationController::class, 'index'])->middleware('permission:clients.view');
     Route::post('/recommendations/generate', [RecommendationController::class, 'generate'])->middleware(['permission:agents.run', EnforceAiPolicy::class]);
     Route::post('/recommendations/{id}/accept', [RecommendationController::class, 'accept'])->whereNumber('id')->middleware('permission:tasks.assign');
+    Route::post('/recommendations/{id}/apply', [RecommendationController::class, 'apply'])->whereNumber('id')->middleware('permission:campaigns.update');
     Route::post('/recommendations/{id}/dismiss', [RecommendationController::class, 'dismiss'])->whereNumber('id')->middleware('permission:tasks.assign');
 
     // Media library and media of content

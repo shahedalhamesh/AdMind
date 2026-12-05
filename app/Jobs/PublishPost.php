@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\ContentItem;
 use App\Models\PublishJob;
+use App\Services\AiPolicyService;
 use App\Services\ContentService;
 use App\Services\Publishing\PublishManager;
 use Illuminate\Bus\Queueable;
@@ -25,6 +26,9 @@ class PublishPost implements ShouldQueue
 
     public int $tries = 1;
     public int $timeout = 120;
+
+    /** A failed attempt is tried again (after 1 minute, then 2) before the post is marked as failed. */
+    private const MAX_ATTEMPTS = 3;
 
     public function __construct(public int $publishJobId, public bool $force = false)
     {
@@ -59,10 +63,28 @@ class PublishPost implements ShouldQueue
                 'Post published: '.($content->title ?? "#{$job->content_id}"), PublishManager::name() === 'simulation' ? 'Simulation: nothing was sent to the platform.' : null,
                 ['content_id' => $job->content_id, 'publish_job_id' => $job->id]);
         } catch (Throwable $e) {
-            $job->forceFill(['status' => 'failed', 'last_error' => mb_substr($e->getMessage(), 0, 1000), 'attempts' => $job->attempts + 1])->save();
+            $attempts = $job->attempts + 1;
+            $error = mb_substr($e->getMessage(), 0, 1000);
+
+            // Automatic retry: put the job back to pending and wake the worker again shortly
+            if ($attempts < self::MAX_ATTEMPTS) {
+                $job->forceFill(['status' => 'pending', 'last_error' => $error, 'attempts' => $attempts])->save();
+                self::dispatch($job->id, true)->delay(now()->addMinutes($attempts));
+
+                return;
+            }
+
+            $job->forceFill(['status' => 'failed', 'last_error' => $error, 'attempts' => $attempts])->save();
             ContentItem::withoutGlobalScopes()->whereKey($job->content_id)->update(['status' => 'failed']);
 
-            ContentService::notify($job->company_id, ContentService::managerIds($job->company_id), 'failure',
+            // Escalation: the person chosen in the client's AI policy is told too (else only the managers)
+            $recipients = ContentService::managerIds($job->company_id);
+            $policy = AiPolicyService::effective($job->company_id, $content->client_id ?? null);
+            if (! empty($policy['escalate_to_user_id'])) {
+                $recipients[] = (int) $policy['escalate_to_user_id'];
+            }
+
+            ContentService::notify($job->company_id, $recipients, 'failure',
                 'Publishing failed: '.($content->title ?? "#{$job->content_id}"), mb_substr($e->getMessage(), 0, 300),
                 ['content_id' => $job->content_id, 'publish_job_id' => $job->id]);
         }

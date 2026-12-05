@@ -106,6 +106,10 @@ class TaskController extends Controller
             Task::where('company_id', $companyId)->findOrFail($data['parent_task_id']);
         }
 
+        // No deadline given: the system suggests one from the priority (it can be changed afterwards)
+        $dueSuggested = empty($data['due_at']);
+        $dueAt = $data['due_at'] ?? $this->suggestedDueAt($data['priority'] ?? 'medium');
+
         $task = Task::forceCreate([
             'company_id' => $companyId,
             'client_id' => $data['client_id'] ?? null,
@@ -116,14 +120,17 @@ class TaskController extends Controller
             'source' => 'manager',
             'priority' => $data['priority'] ?? 'medium',
             'status' => 'new',
-            'due_at' => $data['due_at'] ?? null,
+            'due_at' => $dueAt,
             'created_by_type' => 'user',
             'created_by_id' => $request->user()->id,
         ] + $this->assignee($companyId, $data));
 
         $this->notifyAssigned($task, $request->user()->id);
 
-        return response()->json($task->load(['assigneeUser:id,name', 'client:id,name']), 201);
+        return response()->json(
+            array_merge($task->load(['assigneeUser:id,name', 'client:id,name'])->toArray(), ['due_suggested' => $dueSuggested]),
+            201
+        );
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -312,6 +319,14 @@ class TaskController extends Controller
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** Suggested deadline by priority: urgent 1 day, high 3 days, medium 7 days, low 14 days. */
+    private function suggestedDueAt(string $priority): \Illuminate\Support\Carbon
+    {
+        $days = ['urgent' => 1, 'high' => 3, 'medium' => 7, 'low' => 14][$priority] ?? 7;
+
+        return now()->addDays($days)->setTime(17, 0);
+    }
 
     /** Tell the assigned person (not when they assigned it to themselves). */
     private function notifyAssigned(Task $task, int $byUserId): void

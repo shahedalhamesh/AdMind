@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\AgentRun;
 use App\Models\AgentRunStep;
 use App\Models\Client;
+use App\Models\KnowledgeItem;
 use App\Models\ContentItem;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
@@ -261,8 +262,57 @@ class RunAgentRequest implements ShouldQueue
             }
         });
 
+        $this->storeMeetingKnowledge($meeting->fresh(), $run);
+
         ContentService::notify($run->company_id, ContentService::managerIds($run->company_id), 'meeting_summarized',
             "Meeting summary ready: {$meeting->title}", null, ['meeting_id' => $meeting->id, 'agent_run_id' => $run->id]);
+    }
+
+    /**
+     * Put the meeting (summary, key points, proposed action items) into the client's knowledge base, next to the
+     * client's documents, so the agents can find what was said and decided in earlier meetings. A new summary of
+     * the same meeting replaces the older copy. Never breaks the summary: knowledge is a bonus.
+     */
+    private function storeMeetingKnowledge(Meeting $meeting, AgentRun $run): void
+    {
+        try {
+            $ai = app(AiService::class);
+
+            foreach (KnowledgeItem::where('source_type', 'meeting')->where('source_id', $meeting->id)->get() as $old) {
+                if ($old->embedding_ref) {
+                    $ai->deleteKnowledge((int) $run->company_id, $old->embedding_ref);
+                }
+                $old->delete();
+            }
+
+            $clientName = Client::whereKey($meeting->client_id)->value('name') ?? 'the client';
+            $points = collect((array) $meeting->key_insights)->filter(fn ($p) => is_string($p) && $p !== '')
+                ->map(fn ($p) => '- ' . $p)->implode("\n");
+            $actions = MeetingActionItem::where('meeting_id', $meeting->id)->whereIn('status', ['proposed', 'confirmed'])
+                ->orderBy('id')->pluck('description')->map(fn ($d) => '- ' . $d)->implode("\n");
+
+            $title = 'Meeting: ' . $meeting->title . ' (' . $meeting->held_at->toDateString() . ')';
+            $text = "Meeting with {$clientName}, held on " . $meeting->held_at->toDateString() . ".\n"
+                . "Title: {$meeting->title}\n"
+                . "Summary: {$meeting->summary}\n"
+                . ($points !== '' ? "Key points and decisions:\n{$points}\n" : '')
+                . ($actions !== '' ? "Action items agreed:\n{$actions}\n" : '');
+
+            $result = $ai->addKnowledge((int) $run->company_id, (int) $meeting->client_id, $title, $text);
+
+            KnowledgeItem::forceCreate([
+                'company_id' => $run->company_id,
+                'client_id' => $meeting->client_id,
+                'source_type' => 'meeting',
+                'source_id' => $meeting->id,
+                'title' => $title,
+                'content' => $text,
+                'tags' => ['meeting'],
+                'embedding_ref' => $result['doc_id'] ?? null,
+            ]);
+        } catch (Throwable) {
+            // the meeting summary is already saved; the knowledge copy can be made by summarizing again
+        }
     }
 
     /** The AI analysed the numbers: replace the open recommendations with the new ones. */

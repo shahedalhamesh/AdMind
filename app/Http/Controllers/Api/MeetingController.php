@@ -7,9 +7,11 @@ use App\Jobs\RunAgentRequest;
 use App\Jobs\TranscribeMeeting;
 use App\Models\AgentRun;
 use App\Models\Client;
+use App\Models\KnowledgeItem;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\User;
+use App\Services\AiService;
 use App\Services\StuckWork;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +26,10 @@ use Illuminate\Validation\Rule;
  */
 class MeetingController extends Controller
 {
+    public function __construct(private AiService $ai)
+    {
+    }
+
     /** Filters: client_id, status, per_page (max 100). */
     public function index(Request $request): JsonResponse
     {
@@ -99,6 +105,18 @@ class MeetingController extends Controller
     {
         $meeting = Meeting::findOrFail($id);
         abort_if($meeting->status === 'processing', 422, 'The AI is working on this meeting.');
+
+        // the copy of this meeting in the knowledge base goes too
+        foreach (KnowledgeItem::where('source_type', 'meeting')->where('source_id', $meeting->id)->get() as $item) {
+            try {
+                if ($item->embedding_ref) {
+                    $this->ai->deleteKnowledge((int) $meeting->company_id, $item->embedding_ref);
+                }
+            } catch (\RuntimeException) {
+                // the AI service is down: the row is removed anyway, the old text is harmless
+            }
+            $item->delete();
+        }
         $meeting->delete();
 
         return response()->json(['message' => 'Meeting deleted.']);

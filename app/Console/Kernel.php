@@ -12,7 +12,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // deadline watch: overdue tasks and contracts ending soon
+        $schedule->command('admind:check-deadlines')->hourly()->withoutOverlapping();
+        // performance numbers of published Instagram posts
+        $schedule->command('admind:collect-metrics')->everySixHours()->withoutOverlapping();
     }
 
     /**

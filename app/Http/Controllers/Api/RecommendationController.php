@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Jobs\RunAgentRequest;
 use App\Models\AgentRun;
+use App\Models\Campaign;
 use App\Models\Client;
 use App\Models\Recommendation;
 use App\Models\Task;
@@ -153,6 +154,63 @@ class RecommendationController extends Controller
         }
 
         return response()->json(['recommendation' => $rec->fresh(), 'task' => $task], 201);
+    }
+
+    /**
+     * UC-43: apply an accepted recommendation to one of the client's campaigns. A manager decides here
+     * (permission tasks.assign), nothing is changed by the AI on its own.
+     * Body: campaign_id (required) and at least one change: budget, channels[], ends_on, status. Optional: note.
+     * Only an accepted recommendation that was not applied yet. Returns the campaign and the recommendation.
+     */
+    public function apply(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('tasks.assign'), 403, 'Only a manager can apply a recommendation to a campaign.');
+
+        $rec = Recommendation::findOrFail($id);
+        abort_unless($rec->status === 'accepted', 422, 'Accept the recommendation first.');
+        abort_if(! empty(($rec->based_on ?? [])['applied']), 422, 'This recommendation was already applied to a campaign.');
+
+        $data = $request->validate([
+            'campaign_id' => ['required', 'integer'],
+            'budget' => ['sometimes', 'numeric', 'min:0'],
+            'channels' => ['sometimes', 'array', 'min:1'],
+            'channels.*' => [Rule::in(['instagram', 'facebook', 'tiktok', 'x', 'linkedin', 'snapchat'])],
+            'ends_on' => ['sometimes', 'nullable', 'date'],
+            'status' => ['sometimes', Rule::in(['draft', 'planned', 'active', 'paused', 'completed'])],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $campaign = Campaign::findOrFail($data['campaign_id']);
+        abort_unless((int) $campaign->client_id === (int) $rec->client_id, 422, 'This campaign belongs to another client.');
+
+        $changes = collect($data)->only(['budget', 'channels', 'ends_on', 'status'])->all();
+        if ($changes === []) {
+            throw ValidationException::withMessages(['budget' => 'Send at least one change: budget, channels, ends_on or status.']);
+        }
+        if (isset($changes['budget']) && (float) $changes['budget'] < (float) $campaign->spent) {
+            throw ValidationException::withMessages(['budget' => 'The budget cannot be lower than what was already spent.']);
+        }
+        $ends = array_key_exists('ends_on', $changes) ? $changes['ends_on'] : $campaign->ends_on;
+        if ($campaign->starts_on && $ends && strtotime((string) $ends) < strtotime((string) $campaign->starts_on)) {
+            throw ValidationException::withMessages(['ends_on' => 'The end date cannot be before the start date.']);
+        }
+
+        $before = collect($changes)->mapWithKeys(fn ($v, $k) => [$k => $campaign->{$k}])->all();
+
+        DB::transaction(function () use ($campaign, $rec, $changes, $before, $data, $request) {
+            $campaign->forceFill($changes)->save();
+            $rec->forceFill(['based_on' => array_merge($rec->based_on ?? [], ['applied' => [
+                'campaign_id' => $campaign->id,
+                'campaign_name' => $campaign->name,
+                'by_user_id' => $request->user()->id,
+                'at' => now()->toIso8601String(),
+                'before' => $before,
+                'after' => $changes,
+                'note' => $data['note'] ?? null,
+            ]])])->save();
+        });
+
+        return response()->json(['campaign' => $campaign->fresh(), 'recommendation' => $rec->fresh()]);
     }
 
     public function dismiss(int $id): JsonResponse
