@@ -25,12 +25,30 @@ type Msg =
 
 let nextId = 1;
 
-const STEP_LABEL: Record<string, string> = {
-  queued: "Waiting in the queue…",
-  video_voice_music: "Building the video, the voiceover and the music…",
-};
-const stepLabel = (s?: string) => (s ? STEP_LABEL[s] ?? s.replace(/_/g, " ") + "…" : "Starting…");
+const REEL_STEPS: [string, string][] = [
+  ["queued", "Waiting in the queue"],
+  ["planning", "Planning"],
+  ["image", "Creating the image"],
+  ["video_voice_music", "Video, voice and music"],
+  ["mixing", "Mixing"],
+  ["saving", "Saving"],
+];
 
+function ReelProgress({ step }: { step?: string }) {
+  // the AI service says "done" a few seconds before the file is saved, so we show it as the last step
+  const idx = step === "done" ? REEL_STEPS.length - 1 : REEL_STEPS.findIndex(([k]) => k === step);
+  if (idx < 0) return <span style={{ fontSize: 13, opacity: 0.7 }}>Working…</span>;
+  return (
+    <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4, fontSize: 13 }}>
+      {REEL_STEPS.map(([k, label], i) => (
+        <li key={k} style={{ display: "flex", alignItems: "center", gap: 8, opacity: i > idx ? 0.4 : 1 }}>
+          <span>{i < idx ? "✓" : i === idx ? "●" : "○"}</span>
+          <span style={{ fontWeight: i === idx ? 600 : 400 }}>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 // One place to talk to the AI: it writes text, or makes an image, a reel or a story (an image at 9:16).
 // `initial`: open with a client and a task (or a post) already chosen, so the question is about it.
 export default function AiStudio({ clients, onClose, initial }: { clients: { id: number; name: string }[]; onClose: () => void; initial?: { clientId?: string; taskId?: number; contentId?: number } }) {
@@ -299,9 +317,10 @@ function MediaCard({ id, clientId, story }: { id: number; clientId: number; stor
       <div style={{ ...box, color: p.muted, fontSize: 14, borderColor: p.aiBorder }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <AiOrb size={22} />
-          <span><strong style={{ color: p.text }}>{m.type === "video" ? "Reel" : story ? "Story" : "Image"}</strong> · {stepLabel(m.metadata?.step)}</span>
+          <strong style={{ color: p.text }}>{m.type === "video" ? "Reel" : story ? "Story" : "Image"}</strong>
+          {m.type !== "video" && <span>· Creating…</span>}
         </span>
-
+        {m.type === "video" && <ReelProgress step={m.metadata?.step} />}
       </div>
     );
   }
