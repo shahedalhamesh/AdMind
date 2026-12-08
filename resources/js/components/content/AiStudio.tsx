@@ -201,7 +201,7 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
         </div>
       )}
 
-      <div style={{ display: "grid", gap: 14, minHeight: 160, padding: 16, borderRadius: 14, border: `1px solid ${p.border}` }}>
+      <div style={{ display: "grid", gap: 14, minHeight: messages.length > 0 || busy ? 160 : undefined, padding: 16, borderRadius: 14, border: `1px solid ${p.border}` }}>
         {messages.length === 0 && !busy && (
           <p style={{ margin: 0, fontSize: 14, color: p.muted, lineHeight: 1.6 }}>
             {clientId ? "Choose Text, Image, Reel or Story, then write what you need." : "Choose a client first."}
@@ -262,16 +262,8 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
           placeholder={placeholder}
           disabled={!clientId || policy.off}
         />
-        {mode === "reel" && (
-          <span style={{ fontSize: 12, color: p.muted, lineHeight: 1.5 }}>
-            A reel takes 2 to 12 minutes. You can leave this page. The AI builds one file at a time. There is no background music for now.
-          </span>
-        )}
-        {mode === "story" && (
-          <span style={{ fontSize: 12, color: p.muted, lineHeight: 1.5 }}>
-            A story is one image at 9:16. The AI does not add text on top of the image, so describe anything you want inside the picture.
-          </span>
-        )}
+     
+       
         <div>
           <button
             type="submit"
@@ -309,7 +301,7 @@ function MediaCard({ id, clientId, story }: { id: number; clientId: number; stor
           <AiOrb size={22} />
           <span><strong style={{ color: p.text }}>{m.type === "video" ? "Reel" : story ? "Story" : "Image"}</strong> · {stepLabel(m.metadata?.step)}</span>
         </span>
-        <span style={{ fontSize: 12 }}>You can leave this page. You will get a notification when it is ready.</span>
+
       </div>
     );
   }

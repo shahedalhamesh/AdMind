@@ -50,6 +50,7 @@ const SOON: NavItem[] = [
 
 export default function AgencyLayout() {
   const { dark, toggle, p } = usePortalTheme();
+   const s = p;
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAuth();
@@ -90,12 +91,12 @@ export default function AgencyLayout() {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>
   );
 
-  const renderItem = (it: NavItem) => {
+   const renderItem = (it: NavItem) => {
     const base: React.CSSProperties = { position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", borderRadius: 10, fontSize: 14, textDecoration: "none" };
     if (!it.built) {
       return (
         <div key={it.to} aria-disabled title="Coming soon"
-          style={{ ...base, color: p.muted, opacity: 0.6, cursor: "default", fontWeight: 500 }}>
+          style={{ ...base, color: s.muted, opacity: 0.6, cursor: "default", fontWeight: 500 }}>
           <Svg name={it.icon} />{it.label}
           <span style={{ marginInlineStart: "auto", fontSize: 10, letterSpacing: ".08em", textTransform: "uppercase" }}>Soon</span>
         </div>
@@ -103,13 +104,13 @@ export default function AgencyLayout() {
     }
     return (
       <NavLink key={it.to} to={it.to}
-        style={({ isActive }) => ({ ...base, fontWeight: isActive ? 600 : 500, background: isActive ? p.field : "transparent", color: p.text })}>
+        style={({ isActive }) => ({ ...base, fontWeight: isActive ? 600 : 500, background: isActive ? s.field : "transparent", color: s.text })}>
         {({ isActive }) => (
           <>
             {isActive && (
-              <span aria-hidden style={{ position: "absolute", insetInlineStart: 0, top: 9, bottom: 9, width: 3, borderRadius: 3, background: p.priB, boxShadow: `0 0 10px ${p.priSh}` }} />
+              <span aria-hidden style={{ position: "absolute", insetInlineStart: 0, top: 9, bottom: 9, width: 3, borderRadius: 3, background: s.priB, boxShadow: `0 0 10px ${s.priSh}` }} />
             )}
-            <span style={{ display: "flex", color: isActive ? p.priB : "inherit" }}><Svg name={it.icon} /></span>
+            <span style={{ display: "flex", color: isActive ? s.priB : "inherit" }}><Svg name={it.icon} /></span>
             {it.label}
           </>
         )}
@@ -117,7 +118,7 @@ export default function AgencyLayout() {
     );
   };
 
-  const eyebrow: React.CSSProperties = { fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: ".2em", color: p.eyeb, padding: "0 12px 8px" };
+    const eyebrow: React.CSSProperties = { fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: ".2em", color: s.eyeb, padding: "0 12px 8px" };
 
   return (
     <div className="pl-shell" style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "268px minmax(0, 1fr)", background: p.bg, color: p.text, fontFamily: "Inter, system-ui, sans-serif", transition: "background .3s" }}>
@@ -145,12 +146,10 @@ export default function AgencyLayout() {
       `}</style>
 
       {menuOpen && <div className="pl-backdrop" onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 40 }} />}
-
-      {/* Sidebar (a drawer on a small screen) */}
-      <aside className={`pl-side${menuOpen ? " pl-open" : ""}`} style={{ background: p.side, borderInlineEnd: `1px solid ${p.border}`, padding: "22px 16px", display: "flex", flexDirection: "column", boxSizing: "border-box", position: "sticky", top: 0, height: "100vh" }}>
+      <aside className={`pl-side${menuOpen ? " pl-open" : ""}`} style={{ background: s.side, color: s.text, borderInlineEnd: `1px solid ${s.border}`, padding: "22px 16px", display: "flex", flexDirection: "column", boxSizing: "border-box", position: "sticky", top: 0, height: "100vh" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "0 8px 22px" }}>
-          <div style={{ width: 42, height: 42, borderRadius: 12, background: p.logoBg, boxShadow: `0 0 0 1.5px ${p.priB}, 0 0 18px -4px ${p.priSh}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={p.logoIc} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" /><path d="M9 13a4.5 4.5 0 0 0 3-4" /><path d="M12 13h4" /><path d="M12 8h8" /></svg>
+          <div style={{ width: 42, height: 42, borderRadius: 12, background: s.logoBg, boxShadow: `0 0 0 1.5px ${s.priB}, 0 0 18px -4px ${s.priSh}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={s.logoIc} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" /><path d="M9 13a4.5 4.5 0 0 0 3-4" /><path d="M12 13h4" /><path d="M12 8h8" /></svg>
           </div>
           <div style={{ fontFamily: "Georgia, serif", fontSize: 20, fontWeight: 600, letterSpacing: ".14em" }}>ADMIND</div>
         </div>
@@ -161,25 +160,26 @@ export default function AgencyLayout() {
           <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>{mainItems.map(renderItem)}</nav>
           {soonItems.length > 0 && (
             <>
-                            <div style={{ ...eyebrow, paddingTop: 22 }}>MORE</div>
+              <div style={{ ...eyebrow, paddingTop: 22 }}>MORE</div>
               <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>{soonItems.map(renderItem)}</nav>
             </>
           )}
         </div>
         <InstallAppButton />
-        <div style={{ flexShrink: 0, padding: 14, borderRadius: 14, border: `1px solid ${p.border}`, background: p.card }}>
+        <div style={{ flexShrink: 0, padding: 14, borderRadius: 14, border: `1px solid ${s.border}`, background: s.card }}>
           <div role="link" tabIndex={0} title="My account" onClick={() => navigate("/profile")} onKeyDown={(e) => { if (e.key === "Enter") navigate("/profile"); }}
             style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
-            <div style={{ width: 40, height: 40, borderRadius: "50%", background: `linear-gradient(135deg, ${p.priB}, ${p.pri})`, color: "#fff", fontWeight: 700, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{initials}</div>
+            <div style={{ width: 40, height: 40, borderRadius: "50%",background: `linear-gradient(135deg, ${s.priB}, ${s.pri})`, color: "#1F2A44", fontWeight: 700, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{initials}</div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user?.name ?? "User"}</div>
-              <div style={{ fontSize: 12, color: p.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[user?.role, agency].filter(Boolean).join(" · ")}</div>
+              <div style={{ fontSize: 12, color: s.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[user?.role, agency].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
           <button type="button" onClick={logout}
-            style={{ marginTop: 12, width: "100%", height: 36, borderRadius: 8, border: `1px solid ${p.border}`, background: "transparent", color: p.text, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Log out</button>
+            style={{ marginTop: 12, width: "100%", height: 36, borderRadius: 8, border: `1px solid ${s.border}`, background: "transparent", color: s.text, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Log out</button>
         </div>
       </aside>
+     
 
       {/* Main */}
       <div style={{ position: "relative", display: "flex", flexDirection: "column", minWidth: 0 }}>

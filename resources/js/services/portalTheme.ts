@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 
 export const LIGHT = {
-  bg: "#B4BCC7", side: "rgba(166,175,186,0.85)", hdr: "rgba(198,205,214,0.8)",
-  card: "#C6CDD6", field: "#D3D9E0", border: "#98A2AF", text: "#0F1824", muted: "#3F4A58",
-  pri: "#D9563A", priB: "#E8694B", priSh: "rgba(217,86,58,0.3)", eyeb: "#8F2F1B", link: "#8F2F1B",
-  track: "#AEB7C2", iconBg: "#BBC3CD", iconFg: "#0B5F80", accf: "#1F7FA8", good: "#0F6B49",
-  chipBg: "rgba(217,86,58,0.16)", chipFg: "#8F2F1B", glow: "rgba(217,86,58,0.15)",
+  bg: "#C9D3E6", side: "#B2C0DA", hdr: "rgba(214,222,238,0.9)",
+  card: "#F3F6FB", field: "#E1E8F4", border: "#98A9C9", text: "#0F1824", muted: "#34405A",
+  pri: "#0F1824", priB: "#22364F", priSh: "rgba(15,24,36,0.22)", eyeb: "#1E3050", link: "#1F4E8C",
+  track: "#98A9C9", iconBg: "#D6DEEE", iconFg: "#2A4B8D", accf: "#3A5BA0", good: "#0F6B49",
+  chipBg: "rgba(184,147,90,0.32)", chipFg: "#4F3812", glow: "rgba(15,24,36,0.08)",
   logoBg: "#0F1824", logoIc: "#FFFFFF",
-  // AI = electric blue
-  ai: "#0A8FD6", ai2: "#0A6FB5", aiBg: "rgba(10,143,214,0.10)", aiBorder: "rgba(10,143,214,0.55)",
-  aiGlow: "rgba(10,143,214,0.28)", aiText: "#0A5F8F", aiOn: "#FFFFFF",
+  // AI = deep blue
+  ai: "#2A4B8D", ai2: "#1F3A70", aiBg: "rgba(42,75,141,0.10)", aiBorder: "rgba(42,75,141,0.5)",
+  aiGlow: "rgba(42,75,141,0.22)", aiText: "#1F3A70", aiOn: "#FFFFFF",
 };
 export const DARK = {
   bg: "#0A121C", side: "#08101A", hdr: "rgba(10,18,28,0.7)",
