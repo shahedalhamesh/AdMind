@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { clientsApi } from "../../services/clients";
+import { mediaApi } from "../../services/media";
 import { contentApi, fmtDateTime, isoToLocal, localToIso, publishApi } from "../../services/content";
 import type { ContentItem } from "../../services/content";
 import { Btn, Card, Field, Notice, Select, TextInput, errorText, fieldError } from "../Ui";
@@ -15,13 +16,15 @@ export default function SchedulePanel({ item, preferred }: { item: ContentItem; 
     const poll = usePollContent();
   const [when, setWhen] = useState("");
   const [accountId, setAccountId] = useState("");
-
+  const media = useQuery({ queryKey: ["content-media", item.id], queryFn: () => mediaApi.forContent(item.id) });
+  const noMedia = media.isSuccess && (media.data ?? []).length === 0;
+  const askNoMedia = () => !noMedia || window.confirm("This post has no image or reel. Publish it anyway?");
   const accounts = useQuery({ queryKey: ["client-social", item.client_id], queryFn: () => clientsApi.accounts(item.client_id) });
   const matching = (accounts.data ?? []).filter((a) => a.platform === item.platform);
   const account = accountId ? { social_account_id: Number(accountId) } : {};
 
   const schedule = useMutation({
-    mutationFn: () => contentApi.schedule(item.id, { scheduled_at: localToIso(when), ...account }),
+        mutationFn: () => contentApi.schedule(item.id, { scheduled_at: localToIso(when)!, ...account }),
     onSuccess: refresh,
   });
 
@@ -77,7 +80,7 @@ export default function SchedulePanel({ item, preferred }: { item: ContentItem; 
           )}
 
           <div>
-            <Btn variant="primary" type="button" onClick={() => postNow.mutate()} disabled={busy || accounts.isLoading}>
+            <Btn variant="primary" type="button" onClick={() => { if (askNoMedia()) postNow.mutate(); }} disabled={busy || accounts.isLoading}>
               {postNow.isPending ? "Sending…" : "Post now"}
             </Btn>
           </div>

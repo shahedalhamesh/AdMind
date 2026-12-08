@@ -33,7 +33,9 @@ export function notificationTarget(n: AppNotification): string | null {
   if (n.type === "client_request") return "/requests";
   if (n.type === "request_update") return "/portal";
   if (n.type === "low_satisfaction" && d.client_id) return `/clients/${d.client_id}`;
-    if (n.type === "client_profile_updated" && d.client_id) return `/clients/${d.client_id}`;
+  if (n.type === "client_profile_updated" && d.client_id) return `/clients/${d.client_id}`;
+  if (n.type === "client_assigned" && d.client_id) return `/clients/${d.client_id}`;
+  if (n.type === "deadline" && d.contract_id && d.client_id) return `/clients/${d.client_id}`;
   if (d.task_id) return "/tasks";
   return null;
 }
@@ -52,6 +54,8 @@ export const NOTIFICATION_LABEL: Record<string, string> = {
   client_request: "Client request",
   request_update: "Request update",
   low_satisfaction: "Unhappy client",
-    client_profile_updated: "Brand profile",
-    task_assigned: "New task",
+  client_profile_updated: "Brand profile",
+  task_assigned: "New task",
+  deadline: "Deadline",
+  client_assigned: "New client",
 };

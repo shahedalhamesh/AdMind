@@ -7,7 +7,7 @@ import { usePortalTheme } from "../services/portalTheme";
 import { clientsApi } from "../services/clients";
 import { usersApi } from "../services/users";
 import { agentApi } from "../services/agent";
-import { CONTENT_TYPES, fmtDateTime, localToIso } from "../services/content";
+import { CONTENT_TYPES, fmtDateTime, isoToLocal, localToIso } from "../services/content";
 import { AGENT_NAMES, TASK_PRIORITIES, TASK_STATUSES, isTaskOverdue, priorityTone, taskTone, tasksApi } from "../services/tasks";
 import type { Task, TaskStatus } from "../services/tasks";
 import { Badge, Btn, Field, Loading, Modal, Notice, RED, Select, TextArea, TextInput, errorText, fieldError } from "../components/Ui";
@@ -241,6 +241,8 @@ function TaskForm({ onClose }: { onClose: () => void }) {
   const [assignee, setAssignee] = useState(""); // "user:5" | "agent:content" | ""
   const [priority, setPriority] = useState("medium");
   const [due, setDue] = useState("");
+    const [created, setCreated] = useState<Task | null>(null);
+  const [newDue, setNewDue] = useState("");
 
   const create = useMutation({
     mutationFn: () => {
@@ -255,8 +257,33 @@ function TaskForm({ onClose }: { onClose: () => void }) {
         ...(kind === "agent" ? { assignee_agent: value } : {}),
       });
     },
+      onSuccess: (t) => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      if (t.due_suggested && t.due_at) { setCreated(t); setNewDue(isoToLocal(t.due_at)); } else onClose();
+    },
+  });
+  const changeDue = useMutation({
+    mutationFn: () => tasksApi.setDue(created!.id, localToIso(newDue)!),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["tasks"] }); onClose(); },
   });
+
+  if (created) {
+    return (
+      <Modal title="Task created" onClose={onClose} width={460}>
+        <div style={{ display: "grid", gap: 14 }}>
+          <Notice kind="success">Due date suggested: {fmtDateTime(created.due_at)}. You can change it.</Notice>
+          <Field label="Due" error={fieldError(changeDue.error, "due_at")}>
+            <TextInput type="datetime-local" value={newDue} onChange={(e) => setNewDue(e.target.value)} />
+          </Field>
+          {changeDue.isError && <Notice kind="error">{errorText(changeDue.error)}</Notice>}
+          <div style={{ display: "flex", gap: 8 }}>
+            <Btn variant="primary" onClick={() => changeDue.mutate()} disabled={changeDue.isPending || !newDue}>{changeDue.isPending ? "Saving…" : "Save the new date"}</Btn>
+            <Btn onClick={onClose}>Keep it</Btn>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title="New task" onClose={onClose} width={560}>
@@ -282,7 +309,10 @@ function TaskForm({ onClose }: { onClose: () => void }) {
               {TASK_PRIORITIES.map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}
             </Select>
           </Field>
-          <Field label="Due" error={fieldError(create.error, "due_at")}><TextInput type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <Field label="Due" error={fieldError(create.error, "due_at")}>
+            <TextInput type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
+            <span style={{ display: "block", marginTop: 6, fontSize: 12, opacity: 0.7 }}>If you leave it empty, a date is suggested by the priority.</span>
+          </Field>
         </div>
         {create.isError && <Notice kind="error">{errorText(create.error)}</Notice>}
         <div style={{ display: "flex", gap: 8 }}>

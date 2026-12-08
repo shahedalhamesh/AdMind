@@ -44,7 +44,7 @@ export default function PublishJobCard({ job, clientName }: { job: PublishJob; c
 
   const done = () => { setMode(null); refresh(); };
   const markPublished = useMutation({ mutationFn: () => publishApi.markPublished(job.id, postId.trim() || undefined), onSuccess: done });
-  const reschedule = useMutation({ mutationFn: () => publishApi.reschedule(job.id, localToIso(when)), onSuccess: done });
+    const reschedule = useMutation({ mutationFn: () => publishApi.reschedule(job.id, localToIso(when)!), onSuccess: done });
   const cancel = useMutation({ mutationFn: () => publishApi.cancel(job.id), onSuccess: done });
   // 202: the queue worker publishes it, so keep refreshing for a few minutes to see the result
   const poll = usePollContent();

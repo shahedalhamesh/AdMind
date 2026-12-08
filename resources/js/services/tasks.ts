@@ -35,6 +35,7 @@ export type Task = {
   assignee_user?: { id: number; name: string } | null;
   client?: { id: number; name: string } | null;
   subtasks_count?: number;
+  due_suggested?: boolean;
 };
 
 export type TaskCreate = {
@@ -53,6 +54,7 @@ export const tasksApi = {
     api<Paginated<Task>>("/tasks", { params }),
   create: (body: TaskCreate) => api<Task>("/tasks", { method: "POST", body }),
   setStatus: (id: number, status: TaskStatus) => api<Task>(`/tasks/${id}`, { method: "PUT", body: { status } }),
+    setDue: (id: number, due_at: string) => api<Task>(`/tasks/${id}`, { method: "PUT", body: { due_at } }),
   remove: (id: number) => api<unknown>(`/tasks/${id}`, { method: "DELETE" }),
   // The AI writes a content draft for this task (the person who owns it, or a manager).
   // Only when the task is new, failed or waiting_info (a person's task can also be in_progress).

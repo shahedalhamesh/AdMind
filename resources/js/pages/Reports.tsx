@@ -15,7 +15,15 @@ const day = (v?: string | null) => {
   if (!v) return "";
   const d = new Date(v);
   return isNaN(d.getTime()) ? v : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-};
+};const NUMBER_METRICS: [string, string][] = [
+  ["likes", "Likes"],
+  ["comments", "Comments"],
+  ["reach", "Reach"],
+  ["saved", "Saved"],
+  ["shares", "Shares"],
+  ["views", "Views"],
+  ["total_interactions", "Total interactions (optional)"],
+];
 
 export default function Reports() {
   const { p } = usePortalTheme();
@@ -204,8 +212,7 @@ function NumbersTab({ clientId }: { clientId: string }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [subject, setSubject] = useState(""); // "account:3" | "content:5"
-  const [metric, setMetric] = useState("reach");
-  const [value, setValue] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
   const [date, setDate] = useState(today());
 
   const accounts = useQuery({ queryKey: ["client-social", Number(clientId)], queryFn: () => clientsApi.accounts(Number(clientId)) });
@@ -213,18 +220,24 @@ function NumbersTab({ clientId }: { clientId: string }) {
   const saved = useQuery({ queryKey: ["metrics", clientId], queryFn: () => reportsApi.metrics({ client_id: clientId, per_page: 30 }) });
 
   // a readable name for a saved number: the post title or the account name
-    const subjectName = (type?: string, id?: number): string | undefined =>
+  const subjectName = (type?: string, id?: number): string | undefined =>
     type === "content" ? content.data?.data.find((c) => c.id === Number(id))?.title
       : type === "account" ? accounts.data?.find((a) => a.id === Number(id))?.account_name
         : undefined;
+
+  // only the metrics that have a value typed in
+  const filled = NUMBER_METRICS.filter(([key]) => (values[key] ?? "").trim() !== "");
 
   const save = useMutation({
     mutationFn: () => {
       const [type, sid] = subject.split(":");
       const platform = type === "account" ? accounts.data?.find((a) => a.id === Number(sid))?.platform : content.data?.data.find((c) => c.id === Number(sid))?.platform;
-      return reportsApi.saveMetrics(Number(clientId), [{ subject_type: type as "account" | "content", subject_id: Number(sid), platform: platform ?? "instagram", metric: metric.trim().toLowerCase(), value: Number(value), metric_date: date }]);
+      return reportsApi.saveMetrics(
+        Number(clientId),
+        filled.map(([key]) => ({ subject_type: type as "account" | "content", subject_id: Number(sid), platform: platform ?? "instagram", metric: key, value: Number(values[key]), metric_date: date })),
+      );
     },
-    onSuccess: () => { setValue(""); qc.invalidateQueries({ queryKey: ["metrics", clientId] }); },
+    onSuccess: () => { setValues({}); qc.invalidateQueries({ queryKey: ["metrics", clientId] }); },
   });
 
   if (!can(user, "reports.create")) return <Notice>Only managers and owners can enter numbers.</Notice>;
@@ -232,23 +245,27 @@ function NumbersTab({ clientId }: { clientId: string }) {
   return (
     <div style={{ display: "grid", gap: 22 }}>
       <Card>
-        <h3 style={{ margin: "0 0 6px", fontFamily: "Georgia, serif", fontSize: 20, fontWeight: 500 }}>Add a number</h3>
-        <p style={{ margin: "0 0 14px", fontSize: 13, color: p.muted }}>For now the numbers are typed by hand (for example, the reach of a post as shown in Instagram). The same date and metric again replaces the old value.</p>
-        <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", alignItems: "end" }}>
-          <Field label="What is it about? *">
-            <Select value={subject} onChange={(e) => setSubject(e.target.value)} required>
-              <option value="">Choose…</option>
-              <optgroup label="Account">{(accounts.data ?? []).map((a) => <option key={a.id} value={`account:${a.id}`}>{a.platform} · {a.account_name}</option>)}</optgroup>
-              <optgroup label="Published content">{(content.data?.data ?? []).map((c) => <option key={c.id} value={`content:${c.id}`}>{c.title}</option>)}</optgroup>
-            </Select>
-          </Field>
-          <Field label="Metric *">
-            <TextInput list="metric-names" value={metric} onChange={(e) => setMetric(e.target.value)} required />
-            <datalist id="metric-names">{METRIC_NAMES.map((m) => <option key={m} value={m} />)}</datalist>
-          </Field>
-          <Field label="Value *"><TextInput type="number" step="any" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
-          <Field label="Date *"><TextInput type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} required /></Field>
-          <div><Btn variant="primary" type="submit" disabled={save.isPending || !subject || value === ""}>{save.isPending ? "Saving…" : "Save"}</Btn></div>
+        <h3 style={{ margin: "0 0 6px", fontFamily: "Georgia, serif", fontSize: 20, fontWeight: 500 }}>Add numbers</h3>
+        <p style={{ margin: "0 0 14px", fontSize: 13, color: p.muted }}>Choose a post or an account, then fill in only the numbers you have (for example, as shown in Instagram). Leave the rest empty. The same date and metric again replaces the old value.</p>
+        <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} style={{ display: "grid", gap: 14 }}>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+            <Field label="What is it about? *">
+              <Select value={subject} onChange={(e) => setSubject(e.target.value)} required>
+                <option value="">Choose…</option>
+                <optgroup label="Account">{(accounts.data ?? []).map((a) => <option key={a.id} value={`account:${a.id}`}>{a.platform} · {a.account_name}</option>)}</optgroup>
+                <optgroup label="Published content">{(content.data?.data ?? []).map((c) => <option key={c.id} value={`content:${c.id}`}>{c.title}</option>)}</optgroup>
+              </Select>
+            </Field>
+            <Field label="Date *"><TextInput type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} required /></Field>
+          </div>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+            {NUMBER_METRICS.map(([key, label]) => (
+              <Field key={key} label={label}>
+                <TextInput type="number" step="any" min="0" value={values[key] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
+              </Field>
+            ))}
+          </div>
+          <div><Btn variant="primary" type="submit" disabled={save.isPending || !subject || filled.length === 0}>{save.isPending ? "Saving…" : "Save"}</Btn></div>
         </form>
         {save.isError && <div style={{ marginTop: 12 }}><Notice kind="error">{errorText(save.error)}</Notice></div>}
         {save.isSuccess && <div style={{ marginTop: 12 }}><Notice kind="success">Saved.</Notice></div>}
