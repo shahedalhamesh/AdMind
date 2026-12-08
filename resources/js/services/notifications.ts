@@ -58,4 +58,5 @@ export const NOTIFICATION_LABEL: Record<string, string> = {
   task_assigned: "New task",
   deadline: "Deadline",
   client_assigned: "New client",
+  post_published: "Published",
 };

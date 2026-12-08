@@ -341,6 +341,37 @@ const ar: Record<string, string> = {
   Guidelines: "الإرشادات",
   Platforms: "المنصات",
   "Words to never use": "كلمات ممنوعة",
+    // calendar
+  Calendar: "التقويم",
+  Today: "اليوم",
+  Sun: "الأحد", Mon: "الاثنين", Tue: "الثلاثاء", Wed: "الأربعاء", Thu: "الخميس", Fri: "الجمعة", Sat: "السبت",
+  "Posts and tasks with a due date. Red = late.": "منشورات ومهام إلها تاريخ استحقاق. الأحمر = متأخرة.",
+  // new task form
+  "New task": "مهمة جديدة",
+  "Title *": "العنوان *",
+  Description: "الوصف",
+  "No client": "بدون عميل",
+  "Assign to": "تعيين إلى",
+  "Nobody yet": "ما حدا لسا",
+  "AI ·": "ذكاء اصطناعي ·",
+  "If you leave it empty, a date is suggested by the priority.": "إذا تركتيه فاضي، بيُقترح تاريخ حسب الأولوية.",
+  // client page
+  "← All clients": "كل العملاء →",
+  Contact: "التواصل",
+  "Agreed services": "الخدمات المتفق عليها",
+  "Responsible employee": "الموظف المسؤول",
+  "Brand profile": "ملف العلامة",
+  Documents: "المستندات",
+  "Social accounts": "حسابات التواصل الاجتماعي",
+  History: "السجل",
+  Satisfaction: "الرضا",
+  Contracts: "العقود",
+  "Client brief": "موجز العميل",
+  "Fill it from a brief": "عبّيه من موجز",
+  "Suggest fields": "اقتراح الحقول",
+  "Forbidden words": "كلمات ممنوعة",
+  "Paste an email or notes from the client. The AI suggests the fields below. Nothing is saved until you press Save.": "الصقي إيميل أو ملاحظات من العميل. الذكاء الاصطناعي بيقترح الحقول تحت. ما بينحفظ شي لحد ما تضغطي حفظ.",
+  "Paste the client's brief here (at least 10 characters)": "الصقي موجز العميل هون (10 أحرف على الأقل)",
 };
 
 type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (s: string) => string; dir: "ltr" | "rtl" };
