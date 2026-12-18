@@ -25,7 +25,22 @@ log = logging.getLogger("admind")
 
 HF_TOKEN = os.getenv("HF_TOKEN") or None
 IMAGE_SPACE = os.getenv("IMAGE_SPACE", "black-forest-labs/FLUX.1-schnell")
-VIDEO_SPACE = os.getenv("VIDEO_SPACE", "kulkas2pintu/wan777")
+# Video Spaces, tried in this order: a Space that is paused, gone or out of quota is skipped and the next one is
+# used, and the one that worked is tried first next time. Set VIDEO_SPACES (comma separated) to choose your own list,
+# or VIDEO_SPACE to put one first. The clips are chained locally (ffmpeg), so a Space only needs /generate_video.
+_DEFAULT_VIDEO_SPACES = [
+    "r3gm/wan2-2-fp8da-aoti-preview2",
+    "zerogpu-aoti/wan2-2-fp8da-aoti",
+    "linoyts/wan2-2-i2v-rCM",
+    "kulkas2pintu/wan777",
+]
+_listed = os.getenv("VIDEO_SPACES") or ""
+_first = os.getenv("VIDEO_SPACE") or ""
+VIDEO_SPACES = list(dict.fromkeys(
+    s.strip() for s in ([_first] + (_listed.split(",") if _listed else _DEFAULT_VIDEO_SPACES)) if s.strip()
+))
+VIDEO_SPACE = VIDEO_SPACES[0]
+_good_video_space: str | None = None  # the Space that worked last time
 # Stable Audio Open (ZeroGPU): simple API /predict(prompt, seconds_total, steps, cfg_scale), up to ~47 s.
 # The older ACE-Step/ACE-Step Space changed its API (v1.5), so it is no longer the default. Setting
 # MUSIC_SPACE to a Space whose name contains "ace-step" switches back to the old ACE-Step call.
@@ -154,50 +169,88 @@ def generate_image(
     )
 
 
-def generate_video(
-    image_path: str, prompt: str = "", duration_seconds: float = 3.5
-) -> Path:
-    """Animate one image into a short video. Returns the saved file's path."""
-    kwargs = {
+_VIDEO_EXT = (".mp4", ".webm", ".mov", ".mkv")
+
+
+def _find_video(result) -> str | None:
+    """The video file path inside whatever a Space returned (a path, {"video": path}, or a tuple/list of them)."""
+    if isinstance(result, (list, tuple)):
+        for item in result:
+            found = _find_video(item)
+            if found:
+                return found
+        return None
+    if isinstance(result, dict):
+        for key in ("video", "path", "name"):
+            if result.get(key) is not None:
+                found = _find_video(result[key])
+                if found:
+                    return found
+        return None
+    if isinstance(result, str) and result.lower().endswith(_VIDEO_EXT) and Path(result).is_file():
+        return result
+    return None
+
+
+def _call_video_space(space: str, image_path: str, prompt: str, duration_seconds: float):
+    """One call to /generate_video of one Space. Some Spaces have no `last_image` input: then it is left out."""
+    client = _connect(space)
+    base = {
         "input_image": handle_file(image_path),
-        "last_image": None,
         "duration_seconds": duration_seconds,
         "api_name": "/generate_video",
     }
     if prompt:
-        kwargs["prompt"] = prompt
+        base["prompt"] = prompt
+    try:
+        return client.predict(**base, last_image=None)
+    except Exception as e:
+        if isinstance(e, httpx.TransportError) or not re.search(
+            r"last_image|unexpected|parameter|argument", str(e), re.I
+        ):
+            raise
+        return client.predict(**base)
 
-    def _call():
-        return _connect(VIDEO_SPACE).predict(**kwargs)
 
-    _video, download_path, _seed = _retry(_call)
-    return _save(download_path, ".mp4")
+def generate_video(
+    image_path: str, prompt: str = "", duration_seconds: float = 3.5
+) -> Path:
+    """Animate one image into a short video. Returns the saved file's path.
+
+    Tries the Spaces in VIDEO_SPACES one after the other (see the top of this file).
+    """
+    global _good_video_space
+    order = ([_good_video_space] if _good_video_space else []) + [
+        s for s in VIDEO_SPACES if s != _good_video_space
+    ]
+    errors: list[str] = []
+    for space in order:
+        try:
+            result = _retry(lambda: _call_video_space(space, image_path, prompt, duration_seconds))
+            found = _find_video(result)
+            if not found:
+                raise RuntimeError("the Space returned no video file")
+            _good_video_space = space
+            return _save(found, ".mp4")
+        except Exception as e:  # paused, gone, out of quota, API changed: try the next Space
+            log.warning("video Space %s failed: %s: %s", space, type(e).__name__, str(e)[:200])
+            errors.append(f"{space}: {str(e)[:70]}")
+    raise RuntimeError("No video Space is working right now (" + "; ".join(errors) + ")")
 
 
 def _extract_last_frame(video_path: str, at_seconds: float) -> Path:
-    """Ask the Space for one frame of a video (used to chain clips)."""
-
-    def _call():
-        client = _connect(VIDEO_SPACE)
-        try:
-            return client.predict(
-                video_path=handle_file(video_path),
-                timestamp=at_seconds,
-                api_name="/extract_frame",
-            )
-        except Exception as e:
-            if isinstance(e, httpx.TransportError):
-                raise  # let _retry handle network errors
-            # some versions want the {"video": file} shape
-            return client.predict(
-                video_path={"video": handle_file(video_path)},
-                timestamp=at_seconds,
-                api_name="/extract_frame",
-            )
-
-    frame = _retry(_call)
-    src = frame["path"] if isinstance(frame, dict) else frame
-    return _save(src, ".webp")
+    """One frame of a video, taken here with ffmpeg (used to chain clips)."""
+    total = media_duration(video_path)
+    moment = max(0.0, min(at_seconds, total - 0.1))
+    OUT_DIR.mkdir(exist_ok=True)
+    dest = OUT_DIR / f"{uuid.uuid4().hex}.png"
+    proc = subprocess.run(
+        [_ffmpeg(), "-y", "-ss", f"{moment:.2f}", "-i", str(video_path), "-frames:v", "1", str(dest)],
+        capture_output=True, text=True, errors="replace",
+    )
+    if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size < 1000:
+        raise RuntimeError("Could not take a frame from the clip: " + proc.stderr[-200:])
+    return dest
 
 
 def _ffmpeg() -> str:
@@ -380,23 +433,50 @@ def clean_for_speech(text: str) -> str:
     return text
 
 
+def _speech_safe(text: str) -> str:
+    """A stricter clean-up used when the voice service rejects the first text."""
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    text = text.replace("\u201c", " ").replace("\u201d", " ").replace('"', " ")
+    text = text.replace("\u2013", ",").replace("\u2014", ",").replace("\u2026", ".")
+    text = re.sub(r"[\r\n\t]+", " ", text)
+    text = re.sub(r"[^\w\s.,!?'\u060c\u061f-]", " ", text, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def speak(text: str, voice: str, rate: str = "+0%") -> Path:
-    """Text -> speech mp3 with edge-tts (free, needs internet)."""
+    """Text -> speech mp3 with edge-tts (free, needs internet).
+
+    If the voice service returns no audio, the text is logged and retried
+    in a stricter form, then without the speed change.
+    """
     import edge_tts
 
     text = clean_for_speech(text)
     if not text:
         raise RuntimeError("The voiceover text is empty after cleaning")
     OUT_DIR.mkdir(exist_ok=True)
-    dest = OUT_DIR / f"{uuid.uuid4().hex}.mp3"
 
-    async def _go():
-        await edge_tts.Communicate(text, voice, rate=rate).save(str(dest))
+    attempts = [(text, rate), (_speech_safe(text), rate), (_speech_safe(text), "+0%")]
+    last_error: Exception | None = None
+    for n, (t, r) in enumerate(attempts, 1):
+        if not t:
+            continue
+        dest = OUT_DIR / f"{uuid.uuid4().hex}.mp3"
 
-    asyncio.run(_go())
-    if not dest.is_file() or dest.stat().st_size < 1000:
-        raise RuntimeError("The voice service returned no audio")
-    return dest
+        async def _go(t=t, r=r, dest=dest):
+            await edge_tts.Communicate(t, voice, rate=r).save(str(dest))
+
+        try:
+            asyncio.run(_go())
+            if dest.is_file() and dest.stat().st_size >= 1000:
+                return dest
+            last_error = RuntimeError("The voice service returned no audio")
+        except Exception as exc:  # NoAudioReceived and friends
+            last_error = exc
+        log.warning("voice attempt %d failed (%s, voice=%s, rate=%s). Text was: %r",
+                    n, last_error, voice, r, t[:400])
+        time.sleep(1.5)
+    raise RuntimeError(f"The voice service returned no audio: {last_error}")
 
 
 def add_audio(
