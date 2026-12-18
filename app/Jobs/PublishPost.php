@@ -64,7 +64,8 @@ class PublishPost implements ShouldQueue
                 ['content_id' => $job->content_id, 'publish_job_id' => $job->id]);
         } catch (Throwable $e) {
             $attempts = $job->attempts + 1;
-            $error = mb_substr($e->getMessage(), 0, 1000);
+            $message = self::redact($e->getMessage());
+            $error = mb_substr($message, 0, 1000);
 
             // Automatic retry: put the job back to pending and wake the worker again shortly
             if ($attempts < self::MAX_ATTEMPTS) {
@@ -85,8 +86,14 @@ class PublishPost implements ShouldQueue
             }
 
             ContentService::notify($job->company_id, $recipients, 'failure',
-                'Publishing failed: '.($content->title ?? "#{$job->content_id}"), mb_substr($e->getMessage(), 0, 300),
+                'Publishing failed: '.($content->title ?? "#{$job->content_id}"), mb_substr($message, 0, 300),
                 ['content_id' => $job->content_id, 'publish_job_id' => $job->id]);
         }
+    }
+
+    /** Error texts from the platform can contain the full request URL: never store or show a token. */
+    public static function redact(string $text): string
+    {
+        return preg_replace('/(access_token|client_secret|token)=[^&\s"\')]+/i', '$1=***', $text) ?? $text;
     }
 }
