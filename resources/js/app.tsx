@@ -99,7 +99,7 @@ function App() {
                                         <Route
                                             path="/ai-policy"
                                             element={
-                                                <RequirePermission perm="clients.update">
+                                                <RequirePermission perm="ai_policy.manage">
                                                     <AiPolicy />
                                                 </RequirePermission>
                                             }
@@ -115,7 +115,7 @@ function App() {
                                                                                 <Route
                                             path="/renewals"
                                             element={
-                                                <RequirePermission perm="clients.view">
+                                                <RequirePermission perm="contracts.view">
                                                     <Renewals />
                                                 </RequirePermission>
                                             }
@@ -123,7 +123,7 @@ function App() {
                                                                                 <Route
                                             path="/ai-performance"
                                             element={
-                                                <RequirePermission perm="reports.create">
+                                                <RequirePermission perm="ai_performance.view">
                                                     <AgentPerformance />
                                                 </RequirePermission>
                                             }
@@ -250,7 +250,7 @@ function App() {
                                         <Route
                                             path="/recommendations"
                                             element={
-                                                <RequirePermission perm="clients.view">
+                                                <RequirePermission perm="recommendations.manage">
                                                     <InsightsGuard>
                                                         <Recommendations />
                                                     </InsightsGuard>

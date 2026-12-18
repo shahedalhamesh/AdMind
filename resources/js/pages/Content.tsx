@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../components/AuthContext";
 import { can, canUseAssistant } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
 import { clientsApi } from "../services/clients";
-import { CONTENT_PLATFORMS, CONTENT_STATUSES, CONTENT_TYPES, STATUS_LABEL, contentApi, contentTone, publishApi } from "../services/content";
+import { CONTENT_PLATFORMS, CONTENT_STATUSES, CONTENT_TYPES, STATUS_LABEL, contentApi, contentTone, fmtDateTime, publishApi } from "../services/content";
+import { STAFF_LABEL, cap, clientRequestsApi, requestTone } from "../services/clientRequests";
+import type { ClientRequest } from "../services/clientRequests";
 import PublishJobCard from "../components/content/PublishJobCard";
 import AiStudio from "../components/content/AiStudio";
 import { Badge, Btn, Loading, Notice, Select, errorText } from "../components/Ui";
@@ -22,14 +24,33 @@ export default function Content() {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const [params] = useSearchParams();
+  const location = useLocation();
   const allowAi = canUseAssistant(user);
   const [tab, setTab] = useState<Tab>("content");
-  const [studio, setStudio] = useState(allowAi && params.get("ai") === "1");
+  // "Content" badge on a client request opens the studio with that request on top: /content?request=7
+  const requestId = Number(params.get("request")) || undefined;
+  const fromState = (location.state as { request?: ClientRequest } | null)?.request;
+  const requestQ = useQuery({
+    queryKey: ["client-request", requestId],
+    enabled: !!requestId && can(user, "clients.view"),
+    initialData: fromState && fromState.id === requestId ? fromState : undefined,
+    queryFn: async () => {
+      const res = await clientRequestsApi.list({ per_page: 100 });
+      const found = (res.data ?? []).find((r: ClientRequest) => r.id === requestId);
+      if (!found) throw new Error("Request not found");
+      return found;
+    },
+  });
+  const request = requestQ.data;
+  const [studio, setStudio] = useState(allowAi && (params.get("ai") === "1" || !!requestId));
     // "Ask the agent" on a task or a post opens the chat with it already chosen: /content?ai=1&client_id=1&task_id=5
   const askClient = params.get("client_id") ?? "";
   const askTask = Number(params.get("task_id")) || undefined;
   const askContent = Number(params.get("content_id")) || undefined;
-  const initial = askClient ? { clientId: askClient, taskId: askTask, contentId: askContent } : undefined;
+  const requestClient = request ? String(request.client?.id ?? (request as unknown as { client_id?: number }).client_id ?? "") : "";
+  const clientForStudio = requestClient || askClient;
+  const initial = clientForStudio ? { clientId: clientForStudio, taskId: askTask, contentId: askContent } : undefined;
+  const waitingForRequest = !!requestId && !request && requestQ.isLoading;
 
   const clients = useQuery({ queryKey: ["clients", { q: "", status: "" }], queryFn: () => clientsApi.list({}), enabled: can(user, "clients.view") });
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
@@ -48,9 +69,12 @@ export default function Content() {
 
       </div>
 
+      {requestId && requestQ.isError && <div style={{ marginTop: 22 }}><Notice kind="error">{errorText(requestQ.error)}</Notice></div>}
+      {request && <RequestCard r={request} />}
+
       {allowAi && studio && (
-        <div style={{ marginTop: 22 }}>
-                    <AiStudio clients={clients.data ?? []} onClose={() => setStudio(false)} initial={initial} />
+        <div style={{ marginTop: request ? 14 : 22 }}>
+          {waitingForRequest ? <Loading /> : <AiStudio key={`${clientForStudio}-${requestId ?? 0}`} clients={clients.data ?? []} onClose={() => setStudio(false)} initial={initial} />}
         </div>
       )}
 
@@ -64,6 +88,35 @@ export default function Content() {
       </div>
 
       {tab === "content" ? <ContentList clientName={clientName} clients={clients.data ?? []} /> : <ScheduledList clientName={clientName} clients={clients.data ?? []} />}
+    </div>
+  );
+}
+
+function RequestCard({ r }: { r: ClientRequest }) {
+  const { p } = usePortalTheme();
+  const [copied, setCopied] = useState(false);
+  const text = [r.subject, r.description].filter(Boolean).join("\n\n");
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
+  };
+  return (
+    <div style={{ marginTop: 22, display: "grid", gap: 10, padding: "16px 18px", borderRadius: 14, border: `1px solid ${p.border}`, background: p.card }}>
+      <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: p.muted }}>Client request</div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <span dir="auto" style={{ fontSize: 18, fontWeight: 600, overflowWrap: "anywhere" }}>{r.subject}</span>
+        <Badge tone={requestTone(r.status)}>{STAFF_LABEL[r.status] ?? r.status}</Badge>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13, color: p.muted }}>
+        {r.client && <Link to={`/clients/${r.client.id}`} style={{ color: p.link, fontWeight: 600, textDecoration: "none" }}>{r.client.name}</Link>}
+        <Badge>{cap(r.type)}</Badge>
+        <Badge tone={r.priority === "urgent" || r.priority === "high" ? "bad" : "plain"}>{cap(r.priority)}</Badge>
+        <span>{fmtDateTime(r.created_at)}</span>
+      </div>
+      {r.description && <div dir="auto" style={{ whiteSpace: "pre-wrap", fontSize: 14, lineHeight: 1.7, overflowWrap: "anywhere" }}>{r.description}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Btn small onClick={copy}>{copied ? "Copied ✓" : "Copy request text"}</Btn>
+        <Link to="/requests" style={{ alignSelf: "center", fontSize: 13, color: p.link, textDecoration: "none" }}>← Back to requests</Link>
+      </div>
     </div>
   );
 }

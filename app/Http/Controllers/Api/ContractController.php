@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Contracts, services and renewals of the clients. Read: clients.view. Change: clients.update.
- * The amount is shown only to people who can change clients (Owner, Manager).
+ * Contracts, services and renewals of the clients. Read: contracts.view. Change: contracts.manage.
+ * Only the Owner has these permissions: the Manager and the Employee cannot see the contracts.
  * Status is computed: cancelled (set by hand), expired (ended), expiring (the end or renewal date is within
  * 30 days), otherwise active.
  */
@@ -110,10 +110,6 @@ class ContractController extends Controller
         $row = $c->toArray();
         $row['status'] = $this->status($c);
         $row['days_left'] = $c->ends_on ? (int) now()->startOfDay()->diffInDays($c->ends_on, false) : null;
-        if (! $request->user()->hasPermission('clients.update')) {
-            $row['amount'] = null;
-        }
-
         return $row;
     }
 

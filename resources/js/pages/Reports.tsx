@@ -27,6 +27,9 @@ const day = (v?: string | null) => {
 
 export default function Reports() {
   const { p } = usePortalTheme();
+  const { user } = useAuth();
+  // only the people who can create reports (the Manager) enter numbers; the others just read
+  const canEnter = can(user, "reports.create");
   const [clientId, setClientId] = useState("");
   const [tab, setTab] = useState<Tab>("reports");
   const clients = useQuery({ queryKey: ["clients", { q: "", status: "" }], queryFn: () => clientsApi.list({}) });
@@ -44,7 +47,7 @@ export default function Reports() {
       </div>
 
       <div role="tablist" style={{ display: "flex", gap: 6, margin: "16px 0 20px", borderBottom: `1px solid ${p.border}` }}>
-        {([["reports", "Reports"], ["numbers", "Numbers"], ["goals", "Goals"]] as [Tab, string][]).map(([id, label]) => (
+        {([["reports", "Reports"], ["numbers", "Numbers"], ["goals", "Goals"]] as [Tab, string][]).filter(([id]) => id !== "numbers" || canEnter).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)}
             style={{ padding: "11px 16px", border: 0, borderBottom: `2px solid ${tab === id ? p.pri : "transparent"}`, background: "transparent", color: tab === id ? p.text : p.muted, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
             {label}
@@ -240,7 +243,7 @@ function NumbersTab({ clientId }: { clientId: string }) {
     onSuccess: () => { setValues({}); qc.invalidateQueries({ queryKey: ["metrics", clientId] }); },
   });
 
-  if (!can(user, "reports.create")) return <Notice>Only managers and owners can enter numbers.</Notice>;
+  if (!can(user, "reports.create")) return <Notice>Only managers can enter numbers.</Notice>;
 
   return (
     <div style={{ display: "grid", gap: 22 }}>

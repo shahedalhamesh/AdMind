@@ -147,7 +147,7 @@ class AgentController extends Controller
 
         return response()->json(
             $conversation->messages()->orderBy('id')
-                ->get(['id', 'sender_type', 'sender_agent', 'content', 'created_at'])
+                ->get(['id', 'sender_type', 'sender_agent', 'content', 'meta', 'created_at'])
         );
     }
 

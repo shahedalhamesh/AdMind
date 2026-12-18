@@ -23,7 +23,6 @@ class User extends Authenticatable
 
     protected $casts = [
         'last_login_at' => 'datetime',
-        'removed_at' => 'datetime',
     ];
 
     /** Hash the password automatically (already hashed values are kept as they are). */
@@ -42,6 +41,8 @@ class User extends Authenticatable
     /**
      * Permission check. Platform Admin can do everything.
      * Supports "*" (all) and wildcards such as "clients.*".
+     * An entry that starts with "!" takes a permission away, even from "*": the Owner has "*" and "!documents.*",
+     * so the Owner can do everything except the documents of the clients. A "!" entry always wins.
      */
     public function hasPermission(string $permission): bool
     {
@@ -49,16 +50,29 @@ class User extends Authenticatable
             return true;
         }
 
-        foreach ($this->role?->permissions ?? [] as $granted) {
-            if ($granted === '*' || $granted === $permission) {
-                return true;
+        $entries = $this->role?->permissions ?? [];
+
+        foreach ($entries as $entry) {
+            if (str_starts_with($entry, '!') && $this->permissionMatches(substr($entry, 1), $permission)) {
+                return false;
             }
-            if (str_ends_with($granted, '.*') && str_starts_with($permission, substr($granted, 0, -1))) {
+        }
+        foreach ($entries as $entry) {
+            if (! str_starts_with($entry, '!') && $this->permissionMatches($entry, $permission)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function permissionMatches(string $pattern, string $permission): bool
+    {
+        if ($pattern === '*' || $pattern === $permission) {
+            return true;
+        }
+
+        return str_ends_with($pattern, '.*') && str_starts_with($permission, substr($pattern, 0, -1));
     }
 
     public function isActive(): bool

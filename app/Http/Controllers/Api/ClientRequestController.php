@@ -5,21 +5,18 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\ClientRequest;
-use App\Models\Task;
-use App\Models\User;
 use App\Services\ContentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Requests a client sends to the agency from its portal (a new post, a campaign, a report, a complaint...).
- * The team turns a request into a task, or rejects it.
+ * The request goes to the employee in charge of the client, who marks it as done or declines it.
+ * The Owner and the Manager see all the requests.
  *
- * status: new -> in_progress (a task was created) -> completed (that task is completed) | rejected
+ * status: new -> completed (the employee marked it as done) | rejected. (in_progress only exists on older requests.)
  */
 class ClientRequestController extends Controller
 {
@@ -48,7 +45,12 @@ class ClientRequestController extends Controller
             'status' => 'new',
         ]);
 
-        ContentService::notify($client->company_id, ContentService::reviewerIds($client->company_id, $client), 'client_request',
+        // the request goes to the employee in charge of this client, and to the usual reviewers
+        $receivers = array_values(array_unique(array_filter(array_merge(
+            ContentService::reviewerIds($client->company_id, $client),
+            [$client->responsible_user_id],
+        ))));
+        ContentService::notify($client->company_id, $receivers, 'client_request',
             "New request from {$client->name}: {$item->subject}", Str::limit($item->description, 200),
             ['client_request_id' => $item->id, 'client_id' => $client->id]);
 
@@ -79,60 +81,24 @@ class ClientRequestController extends Controller
     }
 
     /**
-     * Turn the request into a task (source "client_request").
-     * Body (all optional): assignee_user_id or assignee_agent, due_at, priority, title.
+     * The employee in charge finished the request. new / in_progress -> completed, and the client is told.
+     * (The Owner and the Manager can do it too.)
      */
-    public function convert(Request $request, int $id): JsonResponse
+    public function complete(Request $request, int $id): JsonResponse
     {
-        $item = ClientRequest::findOrFail($id);
-        abort_unless($item->status === 'new', 422, 'This request was already handled.');
+        $item = $this->visible($request)->findOrFail($id);
+        abort_unless(in_array($item->status, ['new', 'in_progress'], true), 422, 'This request was already handled.');
 
-        $data = $request->validate([
-            'assignee_user_id' => ['nullable', 'integer'],
-            'assignee_agent' => ['nullable', Rule::in(['main', 'client', 'content', 'campaign', 'analytics'])],
-            'due_at' => ['nullable', 'date'],
-            'priority' => ['nullable', Rule::in(['low', 'medium', 'high', 'urgent'])],
-            'title' => ['nullable', 'string', 'max:255'],
-        ]);
-        if (! empty($data['assignee_user_id']) && ! empty($data['assignee_agent'])) {
-            throw ValidationException::withMessages(['assignee_user_id' => 'Assign the task to a person or to an agent, not both.']);
-        }
-        if (! empty($data['assignee_user_id'])) {
-            User::where('company_id', $item->company_id)->whereNull('client_id')->where('status', 'active')
-                ->findOrFail($data['assignee_user_id']);
-        }
+        $item->forceFill(['status' => 'completed'])->save();
+        $this->tellClient($item, 'Your request was completed', $item->subject);
 
-        $task = DB::transaction(function () use ($item, $data, $request) {
-            $task = Task::forceCreate([
-                'company_id' => $item->company_id,
-                'client_id' => $item->client_id,
-                'title' => $data['title'] ?? Str::limit($item->subject, 120),
-                'description' => $item->description . "\n\nFrom a client request ({$item->type}).",
-                'type' => in_array($item->type, ['content', 'campaign', 'report'], true) ? $item->type : 'general',
-                'source' => 'client_request',
-                'priority' => $data['priority'] ?? $item->priority,
-                'status' => 'new',
-                'due_at' => $data['due_at'] ?? null,
-                'assignee_type' => ! empty($data['assignee_agent']) ? 'agent' : 'user',
-                'assignee_user_id' => $data['assignee_user_id'] ?? null,
-                'assignee_agent' => $data['assignee_agent'] ?? null,
-                'created_by_type' => 'user',
-                'created_by_id' => $request->user()->id,
-            ]);
-            $item->forceFill(['status' => 'in_progress', 'task_id' => $task->id])->save();
-
-            return $task;
-        });
-
-        $this->tellClient($item, 'Your request was accepted', $item->subject);
-
-        return response()->json(['request' => $item->fresh(), 'task' => $task], 201);
+        return response()->json($item->fresh());
     }
 
     /** Body: reason (optional, shown to the client in a notification). */
     public function reject(Request $request, int $id): JsonResponse
     {
-        $item = ClientRequest::findOrFail($id);
+        $item = $this->visible($request)->findOrFail($id);
         abort_unless($item->status === 'new', 422, 'This request was already handled.');
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
 
@@ -152,6 +118,11 @@ class ClientRequestController extends Controller
             return $query->where('client_id', $user->client_id);
         }
         abort_unless($user->hasPermission('clients.view'), 403, 'You do not have permission to do this.');
+
+        // the Owner and the Manager (tasks.assign) see every request; an employee only the requests of their own clients
+        if (! $user->hasPermission('tasks.assign')) {
+            $query->whereIn('client_id', Client::query()->where('responsible_user_id', $user->id)->select('id'));
+        }
 
         return $query;
     }

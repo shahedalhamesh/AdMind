@@ -39,13 +39,13 @@ const SOON: NavItem[] = [
   { to: "/reports", label: "Reports", icon: "chart", built: true, perm: "reports.view" },
   { to: "/meetings", label: "Meetings", icon: "content", built: true, perm: "clients.view" },
   { to: "/team/access", label: "Join requests", icon: "team", built: true, perm: "users.create" },
-  { to: "/recommendations", label: "Recommendations", icon: "ok", built: true, perm: "clients.view" },
+  { to: "/recommendations", label: "Recommendations", icon: "ok", built: true, perm: "recommendations.manage" },
   { to: "/requests", label: "Requests", icon: "ok", built: true, perm: "clients.view" },
   { to: "/publishing", label: "Publishing", icon: "task", built: true, perm: "content.view" },
-  { to: "/ai-policy", label: "AI policy", icon: "ai", built: true, perm: "clients.update" },
+  { to: "/ai-policy", label: "AI policy", icon: "ai", built: true, perm: "ai_policy.manage" },
   { to: "/audit", label: "Activity log", icon: "task", built: true, perm: "audit.view" },
-  { to: "/renewals", label: "Renewals", icon: "ok", built: true, perm: "clients.view" },
-  { to: "/ai-performance", label: "AI performance", icon: "chart", built: true, perm: "reports.create" },
+  { to: "/renewals", label: "Renewals", icon: "ok", built: true, perm: "contracts.view" },
+  { to: "/ai-performance", label: "AI performance", icon: "chart", built: true, perm: "ai_performance.view" },
 ];
 
 export default function AgencyLayout() {

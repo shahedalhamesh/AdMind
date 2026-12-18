@@ -94,13 +94,22 @@ export function clearUser(): void {
   LEGACY_KEYS.forEach(clearKey);
 }
 
-/* ---------- permissions (same rule as the backend) ---------- */
+/* ---------- permissions (same rule as the backend: User::hasPermission) ----------
+   "*"        -> everything
+   "area.*"   -> every permission of that area
+   "!entry"   -> a deny entry: it removes the permission even when "*" allows it, and it always wins
+                 (the Owner is ["*", "!documents.*", "!satisfaction.*"]) */
+function matches(pattern: string, permission: string): boolean {
+  return pattern === "*" || pattern === permission || (pattern.endsWith(".*") && permission.startsWith(pattern.slice(0, -1)));
+}
+
 export function can(user: AuthUser | null, permission: string): boolean {
   if (!user) return false;
   if (user.is_platform_admin) return true;
-  return (user.permissions ?? []).some(
-    (g) => g === "*" || g === permission || (g.endsWith(".*") && permission.startsWith(g.slice(0, -1)))
-  );
+  const list = user.permissions ?? [];
+  const denied = list.some((g) => g.startsWith("!") && matches(g.slice(1), permission));
+  if (denied) return false;
+  return list.some((g) => !g.startsWith("!") && matches(g, permission));
 }
 
 /* ---------- where each kind of user belongs ---------- */
@@ -110,8 +119,6 @@ export function homeFor(user: AuthUser): string {
   return "/dashboard";
 }
 
-// The AI chat is for the Employee only (a product decision): the Owner and the Manager do not use it.
-// The AI chat is for the Employee and the Owner. The Manager does not use it.
 // The AI chat is for everyone who is allowed to run agents (Employee, Manager and Owner).
 export function canUseAssistant(user: AuthUser | null): boolean {
   return can(user, "agents.run");

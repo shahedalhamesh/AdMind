@@ -1,13 +1,20 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "./AuthContext";
+import { can } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
 import { satisfactionApi, stars } from "../services/satisfaction";
 import { Badge, Loading, Notice, errorText } from "./Ui";
 
 export default function AtRiskCard() {
   const { p } = usePortalTheme();
-  const q = useQuery({ queryKey: ["satisfaction-overview"], queryFn: () => satisfactionApi.overview(90) });
+  const { user } = useAuth();
+  // only the Manager (satisfaction.view) sees this block
+  const allowed = can(user, "satisfaction.view");
+  const q = useQuery({ queryKey: ["satisfaction-overview"], queryFn: () => satisfactionApi.overview(90), enabled: allowed });
   const risky = (q.data?.clients ?? []).filter((c) => c.at_risk).slice(0, 5);
+
+  if (!allowed) return null;
 
   return (
     <div style={{ padding: 20, borderRadius: 16, border: `1px solid ${p.border}`, background: p.card }}>

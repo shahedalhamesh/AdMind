@@ -23,7 +23,8 @@ export default function ContractsTab({ clientId }: { clientId: number }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canEdit = can(user, "clients.update");
+  // contracts are for the Owner only
+  const canEdit = can(user, "contracts.manage");
 
   const q = useQuery({ queryKey: ["contracts", clientId], queryFn: () => contractsApi.list(clientId) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["contracts"] });

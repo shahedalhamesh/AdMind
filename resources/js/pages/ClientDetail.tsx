@@ -11,20 +11,20 @@ import ClientForm from "../components/client/ClientForm";
 import ProfileTab from "../components/client/ProfileTab";
 import DocumentsTab from "../components/client/DocumentsTab";
 import SocialTab from "../components/client/SocialTab";
-import HistoryTab from "../components/client/HistoryTab";
 import { Badge, Btn, Card, Loading, Modal, Notice, errorText } from "../components/Ui";
 import { statusTone } from "./Clients";
 import SatisfactionTab from "../components/client/SatisfactionTab";
 import ContractsTab from "../components/client/ContractsTab";
 
-type Tab = "profile" | "documents" | "social" | "history" | "satisfaction" | "contracts";
-const TABS: { id: Tab; label: string }[] = [
+type Tab = "profile" | "documents" | "social" | "satisfaction" | "contracts";
+// `perm` decides who sees the tab (checked with can(), never with the role name).
+// Documents: the Employee adds, the Manager only views. Satisfaction: the Manager. Contracts: the Owner.
+const TABS: { id: Tab; label: string; perm?: string }[] = [
   { id: "profile", label: "Brand profile" },
-  { id: "documents", label: "Documents" },
+  { id: "documents", label: "Documents", perm: "documents.view" },
   { id: "social", label: "Social accounts" },
-  { id: "history", label: "History" },
-  { id: "satisfaction", label: "Satisfaction" },
-  { id: "contracts", label: "Contracts" },
+  { id: "satisfaction", label: "Satisfaction", perm: "satisfaction.view" },
+  { id: "contracts", label: "Contracts", perm: "contracts.view" },
 ];
 function Info({ label, children }: { label: string; children: ReactNode }) {
   const { p } = usePortalTheme();
@@ -45,6 +45,7 @@ export default function ClientDetail() {
   const id = Number(params.id);
 
   const [tab, setTab] = useState<Tab>("profile");
+  const tabs = TABS.filter((t) => !t.perm || can(user, t.perm));
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -126,7 +127,7 @@ export default function ClientDetail() {
       </Card>
 
       <div role="tablist" style={{ display: "flex", gap: 6, margin: "28px 0 18px", borderBottom: `1px solid ${p.border}`, overflowX: "auto" }}>
-        {TABS.map((t) => {
+        {tabs.map((t) => {
           const active = tab === t.id;
           return (
             <button
@@ -144,11 +145,10 @@ export default function ClientDetail() {
       </div>
 
       {tab === "profile" && <ProfileTab client={c} />}
-      {tab === "documents" && <DocumentsTab client={c} />}
+      {tab === "documents" && can(user, "documents.view") && <DocumentsTab client={c} />}
       {tab === "social" && <SocialTab client={c} />}
-      {tab === "history" && <HistoryTab clientId={c.id} />}
-      {tab === "satisfaction" && <SatisfactionTab clientId={c.id} />}
-      {tab === "contracts" && <ContractsTab clientId={c.id} />}
+      {tab === "satisfaction" && can(user, "satisfaction.view") && <SatisfactionTab clientId={c.id} />}
+      {tab === "contracts" && can(user, "contracts.view") && <ContractsTab clientId={c.id} />}
 
       {editing && <ClientForm client={c} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
 

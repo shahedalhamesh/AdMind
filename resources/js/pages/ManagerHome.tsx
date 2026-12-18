@@ -53,7 +53,6 @@ export default function ManagerHome() {
 
       <Card style={{ marginTop: 26 }}>
         <h2 style={{ margin: "0 0 16px", fontFamily: "Georgia, serif", fontSize: 22, fontWeight: 500 }}>Where the content is right now</h2>
-             <div style={{ marginTop: 26 }}><AtRiskCard /></div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
           {steps.map((s) => (
             <Link key={s.label} to={s.to}
@@ -63,8 +62,9 @@ export default function ManagerHome() {
             </Link>
           ))}
         </div>
-        
       </Card>
+
+      <div style={{ marginTop: 26 }}><AtRiskCard /></div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 22, marginTop: 26 }}>
         <div>

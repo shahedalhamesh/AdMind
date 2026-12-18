@@ -10,7 +10,6 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\Api\CampaignController;
 use App\Http\Controllers\Api\ClientController;
-use App\Http\Controllers\Api\ClientInteractionController;
 use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\SatisfactionController;
 use App\Http\Controllers\Api\ClientRequestController;
@@ -76,29 +75,27 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     Route::post('/join-requests/{id}/approve', [TeamJoinController::class, 'approve'])->whereNumber('id')->middleware('permission:users.create');
     Route::post('/join-requests/{id}/reject', [TeamJoinController::class, 'reject'])->whereNumber('id')->middleware('permission:users.create');
 
-    // Interaction history, satisfaction and contracts
-    Route::put('/client-interactions/{id}', [ClientInteractionController::class, 'update'])->whereNumber('id')->middleware('permission:clients.update');
-    Route::delete('/client-interactions/{id}', [ClientInteractionController::class, 'destroy'])->whereNumber('id')->middleware('permission:clients.update');
-    Route::get('/satisfaction/overview', [SatisfactionController::class, 'overview'])->middleware('permission:clients.view');
+    // Satisfaction (Manager only) and contracts (Owner only)
+    Route::get('/satisfaction/overview', [SatisfactionController::class, 'overview'])->middleware('permission:satisfaction.view');
     Route::post('/satisfaction', [SatisfactionController::class, 'submit'])->middleware('permission:requests.create');
     Route::get('/satisfaction/mine', [SatisfactionController::class, 'mine'])->middleware('permission:requests.create');
-    Route::post('/satisfaction/{id}/reply', [SatisfactionController::class, 'reply'])->whereNumber('id')->middleware('permission:clients.update');
-    Route::delete('/satisfaction/{id}', [SatisfactionController::class, 'destroy'])->whereNumber('id')->middleware('permission:clients.update');
-    Route::get('/contracts', [ContractController::class, 'index'])->middleware('permission:clients.view');
-    Route::post('/contracts', [ContractController::class, 'store'])->middleware('permission:clients.update');
+    Route::post('/satisfaction/{id}/reply', [SatisfactionController::class, 'reply'])->whereNumber('id')->middleware('permission:satisfaction.manage');
+    Route::delete('/satisfaction/{id}', [SatisfactionController::class, 'destroy'])->whereNumber('id')->middleware('permission:satisfaction.manage');
+    Route::get('/contracts', [ContractController::class, 'index'])->middleware('permission:contracts.view');
+    Route::post('/contracts', [ContractController::class, 'store'])->middleware('permission:contracts.manage');
     Route::prefix('contracts/{id}')->whereNumber('id')->group(function () {
-        Route::get('/', [ContractController::class, 'show'])->middleware('permission:clients.view');
-        Route::put('/', [ContractController::class, 'update'])->middleware('permission:clients.update');
-        Route::post('/cancel', [ContractController::class, 'cancel'])->middleware('permission:clients.update');
-        Route::delete('/', [ContractController::class, 'destroy'])->middleware('permission:clients.update');
+        Route::get('/', [ContractController::class, 'show'])->middleware('permission:contracts.view');
+        Route::put('/', [ContractController::class, 'update'])->middleware('permission:contracts.manage');
+        Route::post('/cancel', [ContractController::class, 'cancel'])->middleware('permission:contracts.manage');
+        Route::delete('/', [ContractController::class, 'destroy'])->middleware('permission:contracts.manage');
     });
 
     // AI policies (how much the AI may do by itself) and the audit trail
-    Route::get('/ai-policies', [AiPolicyController::class, 'index'])->middleware('permission:clients.view');
+    Route::get('/ai-policies', [AiPolicyController::class, 'index'])->middleware('permission:ai_policy.manage');
     Route::get('/ai-policies/effective', [AiPolicyController::class, 'effective'])->middleware('permission:clients.view');
-    Route::put('/ai-policies', [AiPolicyController::class, 'save'])->middleware('permission:clients.update');
-    Route::delete('/ai-policies/{id}', [AiPolicyController::class, 'destroy'])->whereNumber('id')->middleware('permission:clients.update');
-    Route::get('/agent-performance', [AgentPerformanceController::class, 'index'])->middleware('permission:reports.create');
+    Route::put('/ai-policies', [AiPolicyController::class, 'save'])->middleware('permission:ai_policy.manage');
+    Route::delete('/ai-policies/{id}', [AiPolicyController::class, 'destroy'])->whereNumber('id')->middleware('permission:ai_policy.manage');
+    Route::get('/agent-performance', [AgentPerformanceController::class, 'index'])->middleware('permission:ai_performance.view');
     Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.view');
 
     // Clients
@@ -115,15 +112,13 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
         Route::put('/profile', [ClientProfileController::class, 'update'])->middleware('permission:clients.update');
         Route::delete('/profile', [ClientProfileController::class, 'destroy'])->middleware('permission:clients.update');
 
-        Route::get('/documents', [ClientDocumentController::class, 'index'])->middleware('permission:clients.view');
-        Route::post('/documents', [ClientDocumentController::class, 'store'])->middleware('permission:clients.update');
+        Route::get('/documents', [ClientDocumentController::class, 'index'])->middleware('permission:documents.view');
+        Route::post('/documents', [ClientDocumentController::class, 'store'])->middleware('permission:documents.manage');
         Route::delete('/documents/{documentId}', [ClientDocumentController::class, 'destroy'])
-            ->whereNumber('documentId')->middleware('permission:clients.update');
+            ->whereNumber('documentId')->middleware('permission:documents.manage');
 
-        Route::get('/interactions', [ClientInteractionController::class, 'index'])->middleware('permission:clients.view');
-        Route::post('/interactions', [ClientInteractionController::class, 'store'])->middleware('permission:clients.update');
-        Route::get('/satisfaction', [SatisfactionController::class, 'index'])->middleware('permission:clients.view');
-        Route::post('/satisfaction', [SatisfactionController::class, 'store'])->middleware('permission:clients.update');
+        Route::get('/satisfaction', [SatisfactionController::class, 'index'])->middleware('permission:satisfaction.view');
+        Route::post('/satisfaction', [SatisfactionController::class, 'store'])->middleware('permission:satisfaction.manage');
 
         Route::get('/social-accounts', [SocialAccountController::class, 'index'])->middleware('permission:clients.view');
         Route::post('/social-accounts', [SocialAccountController::class, 'store'])->middleware('permission:clients.update');
@@ -212,11 +207,11 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     });
 
     // Recommendations (the AI reads the numbers and proposes next actions)
-    Route::get('/recommendations', [RecommendationController::class, 'index'])->middleware('permission:clients.view');
-    Route::post('/recommendations/generate', [RecommendationController::class, 'generate'])->middleware(['permission:agents.run', EnforceAiPolicy::class]);
-    Route::post('/recommendations/{id}/accept', [RecommendationController::class, 'accept'])->whereNumber('id')->middleware('permission:tasks.assign');
-    Route::post('/recommendations/{id}/apply', [RecommendationController::class, 'apply'])->whereNumber('id')->middleware('permission:campaigns.update');
-    Route::post('/recommendations/{id}/dismiss', [RecommendationController::class, 'dismiss'])->whereNumber('id')->middleware('permission:tasks.assign');
+    Route::get('/recommendations', [RecommendationController::class, 'index'])->middleware('permission:recommendations.manage');
+    Route::post('/recommendations/generate', [RecommendationController::class, 'generate'])->middleware(['permission:recommendations.manage', EnforceAiPolicy::class]);
+    Route::post('/recommendations/{id}/accept', [RecommendationController::class, 'accept'])->whereNumber('id')->middleware('permission:recommendations.manage');
+    Route::post('/recommendations/{id}/apply', [RecommendationController::class, 'apply'])->whereNumber('id')->middleware('permission:recommendations.manage');
+    Route::post('/recommendations/{id}/dismiss', [RecommendationController::class, 'dismiss'])->whereNumber('id')->middleware('permission:recommendations.manage');
 
     // Media library and media of content
     Route::get('/media', [MediaController::class, 'index'])->middleware('permission:content.view');
@@ -232,8 +227,8 @@ Route::middleware(['auth:sanctum', AuditRequests::class, BlockPlatformAdminTenan
     Route::get('/client-requests', [ClientRequestController::class, 'index']);
     Route::post('/client-requests', [ClientRequestController::class, 'store'])->middleware('permission:requests.create');
     Route::get('/client-requests/{id}', [ClientRequestController::class, 'show'])->whereNumber('id');
-    Route::post('/client-requests/{id}/convert', [ClientRequestController::class, 'convert'])->whereNumber('id')->middleware('permission:tasks.assign');
-    Route::post('/client-requests/{id}/reject', [ClientRequestController::class, 'reject'])->whereNumber('id')->middleware('permission:tasks.assign');
+    Route::post('/client-requests/{id}/complete', [ClientRequestController::class, 'complete'])->whereNumber('id')->middleware('permission:requests.handle');
+    Route::post('/client-requests/{id}/reject', [ClientRequestController::class, 'reject'])->whereNumber('id')->middleware('permission:requests.handle');
 
     // Meetings
     Route::get('/meetings', [MeetingController::class, 'index'])->middleware('permission:clients.view');

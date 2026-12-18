@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../components/AuthContext";
 import { can } from "../services/auth";
 import { usePortalTheme } from "../services/portalTheme";
+import { api } from "../services/api";
 import { clientsApi } from "../services/clients";
 import { contentApi } from "../services/content";
 import { ASPECT_RATIOS, MAX_UPLOAD_MB, mediaApi } from "../services/media";
@@ -11,7 +12,7 @@ import type { MediaItem } from "../services/media";
 import { useAiOff } from "../services/aiPolicy";
 import { MediaPreview } from "../components/content/MediaGallery";
 import AiOrb from "../components/content/AiOrb";
-import { Badge, Btn, Field, Loading, Modal, Notice, Select, TextArea, errorText } from "../components/Ui";
+import { Badge, Btn, Field, Loading, Modal, Notice, Select, TextArea, TextInput, errorText, fieldError } from "../components/Ui";
 
 export default function Media() {
   const { p } = usePortalTheme();
@@ -168,10 +169,16 @@ function MediaDetail({ itemId, fallback, onClose, onChanged }: { itemId: number;
   );
 }
 
-// Put this file in one of the client's drafts. The post then goes for approval with its media.
+// Use this file in a post. Two ways: make a new draft with it, or put it in a draft that already exists.
+// Either way the post then goes for approval with its media (Content page: Submit).
 function AddToPost({ media }: { media: MediaItem }) {
   const { p } = usePortalTheme();
+  const qc = useQueryClient();
   const [contentId, setContentId] = useState("");
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [title, setTitle] = useState("");
+  const [caption, setCaption] = useState("");
+  const [language, setLanguage] = useState<"ar" | "en">("ar");
 
   const drafts = useQuery({
     queryKey: ["content-list", { clientId: String(media.client_id), status: "draft", forMedia: true }],
@@ -179,39 +186,98 @@ function AddToPost({ media }: { media: MediaItem }) {
   });
   const items = drafts.data?.data ?? [];
 
-  const attach = useMutation({ mutationFn: () => mediaApi.attach(Number(contentId), media.id) });
+  const attach = useMutation({
+    mutationFn: () => mediaApi.attach(Number(contentId), media.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content-list"] }),
+  });
+
+  // a new draft: the backend needs a title and a caption; a video becomes a reel, an image a post
+  const make = useMutation({
+    mutationFn: async () => {
+      const created = await api<{ id?: number; content?: { id: number } }>("/content", {
+        method: "POST",
+        body: {
+          client_id: media.client_id,
+          type: media.type === "video" ? "reel" : "post",
+          platform: "instagram",
+          title: title.trim(),
+          body: caption.trim(),
+          language,
+        },
+      });
+      const id = created.id ?? created.content?.id;
+      if (!id) throw new Error("The post was created but its number did not come back.");
+      await mediaApi.attach(id, media.id);
+      return id;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["content-list"] }),
+  });
 
   const box: React.CSSProperties = { display: "grid", gap: 10, padding: 14, borderRadius: 14, border: `1px solid ${p.border}` };
 
-  if (attach.isSuccess) {
+  const doneId = make.isSuccess ? make.data : attach.isSuccess ? Number(contentId) : null;
+  if (doneId) {
     return (
       <div style={box}>
-        <Notice kind="success">Added to the post.</Notice>
-        <Link to={`/content/${contentId}`} style={{ fontSize: 14, fontWeight: 600, color: p.link }}>Open the post to send it for approval →</Link>
+        <Notice kind="success">{make.isSuccess ? "Draft created with this file." : "Added to the post."}</Notice>
+        <Link to={`/content/${doneId}`} style={{ fontSize: 14, fontWeight: 600, color: p.link }}>Open the post to send it for approval →</Link>
       </div>
     );
   }
 
+  const canNew = media.type !== "audio";
+  const hasDrafts = items.length > 0;
+  const active = canNew ? mode : "existing";
+
   return (
     <div style={box}>
-      <strong style={{ fontSize: 14 }}>Add to a post</strong>
-      {drafts.isLoading && <Loading />}
-      {drafts.isError && <Notice kind="error">{errorText(drafts.error)}</Notice>}
-      {drafts.isSuccess && items.length === 0 && (
-        <span style={{ fontSize: 13, color: p.muted, lineHeight: 1.6 }}>
-          There is no draft for this client yet. Make one in Content: Create with AI, then Text, then Save as content.
-        </span>
+      <strong style={{ fontSize: 14 }}>Use in a post</strong>
+      {canNew && (
+        <div style={{ display: "flex", gap: 8 }}>
+          <Btn small variant={active === "new" ? "primary" : "ghost"} onClick={() => setMode("new")}>New draft</Btn>
+          <Btn small variant={active === "existing" ? "primary" : "ghost"} onClick={() => setMode("existing")}>Existing draft</Btn>
+        </div>
       )}
-      {items.length > 0 && (
-        <>
-          <Select aria-label="Draft" value={contentId} onChange={(e) => setContentId(e.target.value)}>
-            <option value="">Choose a draft…</option>
-            {items.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </Select>
-          {attach.isError && <Notice kind="error">{errorText(attach.error)}</Notice>}
-          <div>
-            <Btn variant="primary" onClick={() => attach.mutate()} disabled={!contentId || attach.isPending}>{attach.isPending ? "Adding…" : "Add to post"}</Btn>
+
+      {active === "new" && (
+        <form onSubmit={(e) => { e.preventDefault(); make.mutate(); }} style={{ display: "grid", gap: 10 }}>
+          <Field label="Title *" error={fieldError(make.error, "title")}>
+            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} dir="auto" />
+          </Field>
+          <Field label="Caption *" error={fieldError(make.error, "body")}>
+            <TextArea value={caption} onChange={(e) => setCaption(e.target.value)} dir="auto" style={{ minHeight: 90 }} />
+          </Field>
+          <div style={{ width: 160 }}>
+            <Field label="Language">
+              <Select value={language} onChange={(e) => setLanguage(e.target.value as "ar" | "en")}><option value="ar">Arabic</option><option value="en">English</option></Select>
+            </Field>
           </div>
+          {make.isError && <Notice kind="error">{errorText(make.error)}</Notice>}
+          <div>
+            <Btn variant="primary" type="submit" disabled={make.isPending || !title.trim() || !caption.trim()}>{make.isPending ? "Creating…" : "Create draft"}</Btn>
+          </div>
+        </form>
+      )}
+
+      {active === "existing" && (
+        <>
+          {drafts.isLoading && <Loading />}
+          {drafts.isError && <Notice kind="error">{errorText(drafts.error)}</Notice>}
+          {drafts.isSuccess && !hasDrafts && (
+            <span style={{ fontSize: 13, color: p.muted, lineHeight: 1.6 }}>There is no draft for this client yet.</span>
+          )}
+          {hasDrafts && (
+            <>
+              <Select aria-label="Draft" value={contentId} onChange={(e) => setContentId(e.target.value)}>
+                <option value="">Choose a draft…</option>
+                {items.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </Select>
+              {attach.isError && <Notice kind="error">{errorText(attach.error)}</Notice>}
+              <div>
+                <Btn variant="primary" onClick={() => attach.mutate()} disabled={!contentId || attach.isPending}>{attach.isPending ? "Adding…" : "Add to post"}</Btn>
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

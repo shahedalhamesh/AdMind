@@ -13,7 +13,8 @@ export default function DocumentsTab({ client }: { client: Client }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canEdit = can(user, "clients.update");
+  // the Employee adds and deletes documents; the Manager only views them
+  const canEdit = can(user, "documents.manage");
 
   const list = useQuery({ queryKey: ["client-docs", client.id], queryFn: () => clientsApi.documents(client.id) });
 

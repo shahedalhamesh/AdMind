@@ -11,10 +11,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * How satisfied clients are. The team records feedback (clients.update); a client login can leave its own
- * feedback (permission requests.create). Low ratings and complaints notify the managers.
+ * How satisfied clients are. Only the Manager sees this (satisfaction.view) and works with it (satisfaction.manage:
+ * record feedback, reply, delete). A client login can leave its own feedback (permission requests.create).
+ * Low ratings and complaints notify the managers.
  * Sentiment comes from the rating when not given: 4 or 5 positive, 3 neutral, 1 or 2 negative.
- * The agency can answer a piece of feedback (reply, clients.update); the client is notified and can read the reply.
+ * The manager can answer a piece of feedback (reply); the client is notified and can read the reply.
  */
 class SatisfactionController extends Controller
 {

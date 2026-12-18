@@ -25,6 +25,17 @@ type Msg =
 
 let nextId = 1;
 
+// The conversation itself lives in the backend (messages table). The browser only remembers WHICH conversation
+// belongs to this user + client (+ task/post), plus the image/reel cards, which are not part of the conversation.
+type Saved = { conversationId: number | null; media: { mediaId: number; story: boolean; at: number }[] };
+type ServerMessage = { id: number; sender_type: string; sender_agent: string | null; content: string; meta?: { agent_run_id?: number } | null };
+const readSaved = (key: string): Saved => {
+  try { return { conversationId: null, media: [], ...(JSON.parse(localStorage.getItem(key) || "{}") as Partial<Saved>) }; } catch { return { conversationId: null, media: [] }; }
+};
+const writeSaved = (key: string, patch: Partial<Saved>) => {
+  try { localStorage.setItem(key, JSON.stringify({ ...readSaved(key), ...patch })); } catch { /* storage blocked: the chat just will not be restored */ }
+};
+
 const REEL_STEPS: [string, string][] = [
   ["queued", "Waiting in the queue"],
   ["planning", "Planning"],
@@ -68,6 +79,10 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
   const [runId, setRunId] = useState<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const policy = useAiOff(clientId);
+  const [restoring, setRestoring] = useState(false);
+  const storageKey = `admind_ai_chat:${user?.id ?? 0}:${clientId}:${initial?.taskId ?? 0}:${initial?.contentId ?? 0}`;
+  const textCount = useRef(0);
+  textCount.current = messages.filter((m) => m.role !== "media").length;
 
   const send = useMutation({
     mutationFn: (message: string) =>
@@ -83,6 +98,7 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
     onSuccess: (res) => {
       setConversationId(res.conversation_id);
       setRunId(res.agent_run_id);
+      if (clientId) writeSaved(storageKey, { conversationId: res.conversation_id });
     },
   });
 
@@ -98,6 +114,7 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
       }),
     onSuccess: (media, v) => {
       setMessages((m) => [...m, { id: nextId++, role: "media", mediaId: media.id, story: v.mode === "story" }]);
+      writeSaved(storageKey, { media: [...readSaved(storageKey).media, { mediaId: media.id, story: v.mode === "story", at: textCount.current }] });
       qc.invalidateQueries({ queryKey: ["media"] });
     },
   });
@@ -126,6 +143,37 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
     setRunId(null);
   }, [run.data, runId]);
 
+  // Coming back to the chat: ask the backend for the conversation we were in, so nothing is lost when the employee leaves.
+  useEffect(() => {
+    if (!clientId) return;
+    const saved = readSaved(storageKey);
+    if (saved.conversationId === null) return;
+    let cancelled = false;
+    setRestoring(true);
+    api<ServerMessage[]>(`/conversations/${saved.conversationId}/messages`)
+      .then((rows) => {
+        if (cancelled) return;
+        const text: Msg[] = rows.map((r): Msg =>
+          r.sender_type === "user"
+            ? { id: nextId++, role: "user", text: r.content }
+            : { id: nextId++, role: "agent", text: r.content, runId: r.meta?.agent_run_id ?? 0, note: r.content.startsWith(NOTE_PREFIX), failed: false, corrected: false });
+        const merged: Msg[] = [];
+        const cards = [...saved.media].sort((a, b) => a.at - b.at);
+        let ci = 0;
+        const flush = (upTo: number) => {
+          while (ci < cards.length && cards[ci].at <= upTo) { merged.push({ id: nextId++, role: "media", mediaId: cards[ci].mediaId, story: cards[ci].story }); ci++; }
+        };
+        flush(0);
+        text.forEach((m, i) => { merged.push(m); flush(i + 1); });
+        flush(Number.MAX_SAFE_INTEGER);
+        setMessages(merged);
+        setConversationId(saved.conversationId);
+      })
+      .catch(() => { if (!cancelled) writeSaved(storageKey, { conversationId: null, media: [] }); }) // deleted or not ours any more: start fresh
+      .finally(() => { if (!cancelled) setRestoring(false); });
+    return () => { cancelled = true; };
+  }, [storageKey]);
+
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, runId]);
 
   const busy = send.isPending || generate.isPending || runId !== null;
@@ -146,8 +194,10 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
     send.reset();
     generate.reset();
   };
-  const newConversation = () => { setMessages([]); setConversationId(null); setRunId(null); send.reset(); generate.reset(); };
-  const changeClient = (v: string) => { setClientId(v); newConversation(); };
+  const clearChat = () => { setMessages([]); setConversationId(null); setRunId(null); send.reset(); generate.reset(); };
+  // "New conversation" forgets the saved one; switching client only clears the screen (each client keeps its own chat).
+  const newConversation = () => { writeSaved(storageKey, { conversationId: null, media: [] }); clearChat(); };
+  const changeClient = (v: string) => { clearChat(); setClientId(v); };
 
   const placeholder = !clientId
     ? "Choose a client first"
@@ -220,7 +270,8 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
       )}
 
       <div style={{ display: "grid", gap: 14, minHeight: messages.length > 0 || busy ? 160 : undefined, padding: 16, borderRadius: 14, border: `1px solid ${p.border}` }}>
-        {messages.length === 0 && !busy && (
+        {restoring && <p style={{ margin: 0, fontSize: 13, color: p.muted }}>Loading your previous conversation…</p>}
+        {messages.length === 0 && !busy && !restoring && (
           <p style={{ margin: 0, fontSize: 14, color: p.muted, lineHeight: 1.6 }}>
             {clientId ? "Choose Text, Image, Reel or Story, then write what you need." : "Choose a client first."}
           </p>
@@ -241,7 +292,7 @@ export default function AiStudio({ clients, onClose, initial }: { clients: { id:
                 {m.text}
               </div>
               {m.role === "agent" && m.corrected && <Badge>Corrected by the AI's fact check</Badge>}
-              {m.role === "agent" && !m.failed && !m.note && clientId && (
+              {m.role === "agent" && !m.failed && !m.note && clientId && m.runId > 0 && (
                 <SaveAsContent clientId={Number(clientId)} runId={m.runId} text={m.text} />
               )}
             </div>

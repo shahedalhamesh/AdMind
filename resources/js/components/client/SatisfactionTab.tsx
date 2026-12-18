@@ -55,7 +55,8 @@ export default function SatisfactionTab({ clientId }: { clientId: number }) {
   const { p } = usePortalTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canEdit = can(user, "clients.update");
+  // the Manager reads the ratings and replies to them
+  const canEdit = can(user, "satisfaction.manage");
   const [page, setPage] = useState(1);
 
   const q = useQuery({ queryKey: ["satisfaction", clientId, page], queryFn: () => satisfactionApi.get(clientId, page) });
